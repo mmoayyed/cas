@@ -91,10 +91,9 @@ public class SendForgotUsernameInstructionsAction extends BaseCasWebflowAction {
                                          final PasswordManagementQuery query)
             throws Throwable {
         val result = sendForgotUsernameEmailToAccount(query, requestContext);
-        return FunctionUtils.doIf(result.isSuccess(),
-                () -> success(result),
-                () -> getErrorEvent("username.failed", "Cannot send the username to given email address", requestContext))
-            .get();
+        return result.isSuccess()
+            ? success(result)
+            : getErrorEvent("username.failed", "Cannot send the username to given email address", requestContext);
     }
 
     protected EmailCommunicationResult sendForgotUsernameEmailToAccount(final PasswordManagementQuery query,

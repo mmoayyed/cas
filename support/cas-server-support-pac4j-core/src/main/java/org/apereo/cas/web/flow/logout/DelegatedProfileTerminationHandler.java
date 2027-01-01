@@ -33,7 +33,7 @@ public class DelegatedProfileTerminationHandler implements SessionTerminationHan
         manager.removeProfiles();
         val session = request.getSession(false);
         val url = FunctionUtils.doIfNotNull(session, () -> (String) session.getAttribute(Pac4jConstants.REQUESTED_URL));
-        return FunctionUtils.doIfNotNull(url, () -> List.of(new Pac4jRequestedUrl(url)), List::<Pac4jRequestedUrl>of).get();
+        return url != null ? List.of(new Pac4jRequestedUrl(url)) : List.of();
     }
 
     @Override

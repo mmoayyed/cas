@@ -77,21 +77,21 @@ class SamlIdPSAttributeReleasePolicyUtils {
             return entityId;
         }
         val svcParam = request.getParameter(CasProtocolConstants.PARAMETER_SERVICE);
-        return FunctionUtils.doIf(StringUtils.isNotBlank(svcParam),
-            () -> FunctionUtils.doAndHandle(_ -> {
-                val builder = new URIBuilder(svcParam);
-                return builder.getQueryParams()
-                    .stream()
-                    .filter(p -> p.getName().equals(SamlProtocolConstants.PARAMETER_ENTITY_ID))
-                    .map(NameValuePair::getValue)
-                    .findFirst()
-                    .orElse(StringUtils.EMPTY);
-            }, throwable -> {
-                LoggingUtils.error(LOGGER, throwable);
-                return null;
-            })
-                .apply(svcParam),
-            () -> null).get();
+        if (StringUtils.isBlank(svcParam)) {
+            return null;
+        }
+        return FunctionUtils.doAndHandle(() -> {
+            val builder = new URIBuilder(svcParam);
+            return builder.getQueryParams()
+                .stream()
+                .filter(p -> p.getName().equals(SamlProtocolConstants.PARAMETER_ENTITY_ID))
+                .map(NameValuePair::getValue)
+                .findFirst()
+                .orElse(StringUtils.EMPTY);
+        }, throwable -> {
+            LoggingUtils.error(LOGGER, throwable);
+            return null;
+        }).get();
     }
 
     public static Optional<AuthnRequest> getSamlAuthnRequest(final RegisteredServiceAttributeReleasePolicyContext context) {

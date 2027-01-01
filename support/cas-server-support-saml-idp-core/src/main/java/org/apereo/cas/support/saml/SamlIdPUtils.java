@@ -13,7 +13,6 @@ import net.shibboleth.shared.resolver.CriteriaSet;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.Strings;
 import org.apache.commons.lang3.tuple.Pair;
-import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.Nullable;
 import org.opensaml.messaging.context.MessageContext;
 import org.opensaml.saml.common.SAMLObject;
@@ -308,19 +307,32 @@ public class SamlIdPUtils {
         if (StringUtils.isNotBlank(samlRegisteredService.getNameIdQualifier())) {
             return samlRegisteredService.getNameIdQualifier();
         }
-        val nameQualifier = FunctionUtils.doIf(StringUtils.isNotBlank(samlRegisteredService.getIssuerEntityId()),
-                samlRegisteredService::getIssuerEntityId,
-                Unchecked.supplier(() -> {
-                    val criteriaSet = new CriteriaSet(
-                        new EvaluableEntityRoleEntityDescriptorCriterion(IDPSSODescriptor.DEFAULT_ELEMENT_NAME),
-                        new SamlIdPSamlRegisteredServiceCriterion(samlRegisteredService));
-                    LOGGER.trace("Resolving entity id from SAML2 IdP metadata to determine issuer for [{}]", samlRegisteredService.getName());
-                    val entityDescriptor = Objects.requireNonNull(samlIdPMetadataResolver.resolveSingle(criteriaSet));
-                    return entityDescriptor.getEntityID();
-                }))
-            .get();
+        val nameQualifier = determineIssuerEntityId(samlRegisteredService, samlIdPMetadataResolver);
         LOGGER.debug("Using name qualifier [{}] for the Name ID", nameQualifier);
         return nameQualifier;
+    }
+
+    /**
+     * Determine the entity id CAS uses as the issuer for the service: the one the service names,
+     * or else the entity id found in the SAML2 IdP metadata.
+     *
+     * @param samlRegisteredService   the saml registered service
+     * @param samlIdPMetadataResolver the saml id p metadata resolver
+     * @return the entity id
+     */
+    public static String determineIssuerEntityId(final SamlRegisteredService samlRegisteredService,
+                                                 final MetadataResolver samlIdPMetadataResolver) {
+        if (StringUtils.isNotBlank(samlRegisteredService.getIssuerEntityId())) {
+            return samlRegisteredService.getIssuerEntityId();
+        }
+        return FunctionUtils.doUnchecked(() -> {
+            val criteriaSet = new CriteriaSet(
+                new EvaluableEntityRoleEntityDescriptorCriterion(IDPSSODescriptor.DEFAULT_ELEMENT_NAME),
+                new SamlIdPSamlRegisteredServiceCriterion(samlRegisteredService));
+            LOGGER.trace("Resolving entity id from SAML2 IdP metadata to determine issuer for [{}]", samlRegisteredService.getName());
+            val entityDescriptor = Objects.requireNonNull(samlIdPMetadataResolver.resolveSingle(criteriaSet));
+            return entityDescriptor.getEntityID();
+        });
     }
 
     /**

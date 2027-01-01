@@ -6,7 +6,6 @@ import org.apereo.cas.authentication.Credential;
 import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.util.CollectionUtils;
 import org.apereo.cas.util.LoggingUtils;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.spring.ApplicationContextProvider;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.flow.CasWebflowCredentialProvider;
@@ -62,10 +61,9 @@ public abstract class AbstractCasWebflowEventResolver implements CasWebflowEvent
         LOGGER.debug("Resolved single event [{}] via [{}] for this context",
             event.getId(), event.getSource().getClass().getName());
         val targetState = WebUtils.getTargetTransition(context);
-        return FunctionUtils.doIf(StringUtils.isNotBlank(targetState) && event.getId().equals(CasWebflowConstants.TRANSITION_ID_SUCCESS),
-                () -> eventFactory.event(this, targetState),
-                () -> event)
-            .get();
+        return StringUtils.isNotBlank(targetState) && event.getId().equals(CasWebflowConstants.TRANSITION_ID_SUCCESS)
+            ? eventFactory.event(this, targetState)
+            : event;
     }
 
     /**

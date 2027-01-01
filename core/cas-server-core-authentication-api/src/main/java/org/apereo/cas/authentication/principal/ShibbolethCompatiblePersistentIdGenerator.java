@@ -94,18 +94,12 @@ public class ShibbolethCompatiblePersistentIdGenerator implements PersistentIdGe
      * @return the string
      */
     public String determinePrincipalIdFromAttributes(final String defaultId, final Map<String, List<Object>> attributes) {
-        return FunctionUtils.doIf(
-            StringUtils.isNotBlank(this.attribute) && attributes.containsKey(this.attribute),
-            () -> {
-                val attributeValue = attributes.get(this.attribute);
-                LOGGER.debug("Using attribute [{}] to establish principal id", this.attribute);
-                val element = CollectionUtils.firstElement(attributeValue);
-                return element.map(Object::toString).orElse(null);
-            },
-            () -> {
-                LOGGER.debug("Using principal id [{}] to generate persistent identifier", defaultId);
-                return defaultId;
-            }).get();
+        if (StringUtils.isNotBlank(this.attribute) && attributes.containsKey(this.attribute)) {
+            LOGGER.debug("Using attribute [{}] to establish principal id", this.attribute);
+            return CollectionUtils.firstElement(attributes.get(this.attribute)).map(Object::toString).orElse(null);
+        }
+        LOGGER.debug("Using principal id [{}] to generate persistent identifier", defaultId);
+        return defaultId;
     }
 
     @Override

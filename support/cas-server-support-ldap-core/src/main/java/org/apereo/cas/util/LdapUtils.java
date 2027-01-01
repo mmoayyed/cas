@@ -999,18 +999,14 @@ public class LdapUtils {
         switch (passwordPolicy.getType()) {
             case AD -> {
                 val warningPeriod = Period.ofDays(passwordPolicyContext.getPasswordWarningNumberOfDays());
-                val handler = FunctionUtils.doIf(passwordPolicy.getPasswordExpirationNumberOfDays() > 0,
-                        () -> {
-                            val expirationPeriod = Period.ofDays(passwordPolicy.getPasswordExpirationNumberOfDays());
-                            LOGGER.debug("Creating active directory authentication response handler with expiration period [{}] and warning period [{}]", expirationPeriod, warningPeriod);
-                            return new ActiveDirectoryAuthenticationResponseHandler(expirationPeriod, warningPeriod);
-                        },
-                        () -> {
-                            LOGGER.debug("Creating active directory authentication response handler with warning period [{}]", warningPeriod);
-                            return new ActiveDirectoryAuthenticationResponseHandler(warningPeriod);
-                        })
-                    .get();
-                responseHandlers.add(handler);
+                if (passwordPolicy.getPasswordExpirationNumberOfDays() > 0) {
+                    val expirationPeriod = Period.ofDays(passwordPolicy.getPasswordExpirationNumberOfDays());
+                    LOGGER.debug("Creating active directory authentication response handler with expiration period [{}] and warning period [{}]", expirationPeriod, warningPeriod);
+                    responseHandlers.add(new ActiveDirectoryAuthenticationResponseHandler(expirationPeriod, warningPeriod));
+                } else {
+                    LOGGER.debug("Creating active directory authentication response handler with warning period [{}]", warningPeriod);
+                    responseHandlers.add(new ActiveDirectoryAuthenticationResponseHandler(warningPeriod));
+                }
                 Arrays.stream(ActiveDirectoryAuthenticationResponseHandler.ATTRIBUTES).forEach(attr -> {
                     LOGGER.debug("Configuring authentication to retrieve password policy attribute [{}]", attr);
                     attributes.put(attr, attr);

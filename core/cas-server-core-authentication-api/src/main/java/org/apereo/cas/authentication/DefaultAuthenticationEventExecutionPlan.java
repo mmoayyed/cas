@@ -6,7 +6,6 @@ import org.apereo.cas.authentication.handler.TenantAuthenticationHandlerBuilder;
 import org.apereo.cas.authentication.principal.PrincipalResolver;
 import org.apereo.cas.multitenancy.TenantExtractor;
 import org.apereo.cas.util.CollectionUtils;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -128,20 +127,21 @@ public class DefaultAuthenticationEventExecutionPlan implements AuthenticationEv
     @Override
     public boolean registerAuthenticationHandlerWithPrincipalResolver(final AuthenticationHandler handler,
                                                                       final @Nullable PrincipalResolver principalResolver) {
-        return FunctionUtils.doIf(BeanSupplier.isNotProxy(handler), () -> {
-            LOGGER.trace("Registering handler [{}] with [{}] principal resolver into the execution plan",
-                handler.getName(), Optional.ofNullable(principalResolver).map(PrincipalResolver::getName).orElse("no"));
+        if (!BeanSupplier.isNotProxy(handler)) {
+            return false;
+        }
+        LOGGER.trace("Registering handler [{}] with [{}] principal resolver into the execution plan",
+            handler.getName(), Optional.ofNullable(principalResolver).map(PrincipalResolver::getName).orElse("no"));
 
-            if (authenticationHandlerPrincipalResolverMap.containsKey(handler)) {
-                LOGGER.error("Authentication execution plan has found an existing handler [{}]. "
-                        + "Attempts to register a new authentication handler with the same name may lead to unpredictable results. "
-                        + "Please make sure all authentication handlers are uniquely defined/named in the CAS configuration.",
-                    handler.getName());
-                return false;
-            }
-            authenticationHandlerPrincipalResolverMap.put(handler, principalResolver);
-            return true;
-        }, () -> false).get();
+        if (authenticationHandlerPrincipalResolverMap.containsKey(handler)) {
+            LOGGER.error("Authentication execution plan has found an existing handler [{}]. "
+                    + "Attempts to register a new authentication handler with the same name may lead to unpredictable results. "
+                    + "Please make sure all authentication handlers are uniquely defined/named in the CAS configuration.",
+                handler.getName());
+            return false;
+        }
+        authenticationHandlerPrincipalResolverMap.put(handler, principalResolver);
+        return true;
     }
 
     @Override

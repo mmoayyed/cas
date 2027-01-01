@@ -4,7 +4,6 @@ import module java.base;
 import org.apereo.cas.authentication.CoreAuthenticationUtils;
 import org.apereo.cas.authentication.RememberMeCredential;
 import org.apereo.cas.util.LoggingUtils;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.web.cookie.CasCookieBuilder;
 import org.apereo.cas.web.cookie.CookieGenerationContext;
 import org.apereo.cas.web.cookie.CookieValueManager;
@@ -243,12 +242,10 @@ public class CookieRetrievingCookieGenerator implements Serializable, CasCookieB
     }
 
     private String cleanCookiePath(final String givenPath) {
-        return FunctionUtils.doIf(StringUtils.isBlank(cookieGenerationContext.getPath()),
-            () -> {
-                val path = Strings.CI.removeEnd(StringUtils.defaultIfBlank(givenPath, DEFAULT_COOKIE_PATH), "/");
-                return StringUtils.defaultIfBlank(path, "/");
-            },
-            () -> StringUtils.defaultIfBlank(givenPath, DEFAULT_COOKIE_PATH)).get();
+        val path = StringUtils.defaultIfBlank(givenPath, DEFAULT_COOKIE_PATH);
+        return StringUtils.isBlank(cookieGenerationContext.getPath())
+            ? StringUtils.defaultIfBlank(Strings.CI.removeEnd(path, "/"), "/")
+            : path;
     }
 
     private Cookie createTenantCookie(final Cookie cookie, final HttpServletRequest request) {

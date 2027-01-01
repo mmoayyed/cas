@@ -1298,10 +1298,10 @@ class OidcConfiguration {
             @Qualifier("oidcDefaultJsonWebKeystoreCache")
             final LoadingCache<OidcJsonWebKeyCacheKey, JsonWebKeySet> oidcDefaultJsonWebKeystoreCache) {
             val crypto = casProperties.getAuthn().getOidc().getResponse().getCrypto();
-            return FunctionUtils.doIf(crypto.isEnabled(),
-                () -> new OidcRegisteredServiceJwtResponseModeCipherExecutor(oidcDefaultJsonWebKeystoreCache,
-                    oidcServiceJsonWebKeystoreCache, oidcIssuerService),
-                RegisteredServiceCipherExecutor::noOp).get();
+            return crypto.isEnabled()
+                ? new OidcRegisteredServiceJwtResponseModeCipherExecutor(oidcDefaultJsonWebKeystoreCache,
+                    oidcServiceJsonWebKeystoreCache, oidcIssuerService)
+                : RegisteredServiceCipherExecutor.noOp();
         }
 
         @Bean

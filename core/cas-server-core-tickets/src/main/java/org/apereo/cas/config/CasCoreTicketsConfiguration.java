@@ -130,8 +130,9 @@ class CasCoreTicketsConfiguration {
         @RefreshScope(proxyMode = ScopedProxyMode.DEFAULT)
         public TicketTrackingPolicy descendantTicketsTrackingPolicy(
                 final CasConfigurationProperties casProperties) {
-            return FunctionUtils.doIf(casProperties.getTicket().isTrackDescendantTickets(),
-                DefaultDescendantTicketsTrackingPolicy::new, TicketTrackingPolicy::noOp).get();
+            return casProperties.getTicket().isTrackDescendantTickets()
+                ? new DefaultDescendantTicketsTrackingPolicy()
+                : TicketTrackingPolicy.noOp();
         }
 
         @ConditionalOnMissingBean(name = TicketRegistrySupport.BEAN_NAME)

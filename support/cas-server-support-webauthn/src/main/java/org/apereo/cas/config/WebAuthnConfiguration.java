@@ -24,7 +24,6 @@ import org.apereo.cas.ticket.registry.TicketRegistry;
 import org.apereo.cas.util.ResourceUtils;
 import org.apereo.cas.util.cipher.CipherExecutorUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.spring.beans.BeanCondition;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
@@ -455,9 +454,9 @@ class WebAuthnConfiguration {
                 .supply(() -> {
                     val webauthn = casProperties.getAuthn().getMfa().getWebAuthn();
                     val location = webauthn.getJson().getLocation();
-                    return FunctionUtils.doIfNotNull(location,
-                        () -> new JsonResourceWebAuthnCredentialRepository(casProperties, location, webAuthnCredentialRegistrationCipherExecutor),
-                        () -> new InMemoryRegistrationStorage(casProperties, webAuthnCredentialRegistrationCipherExecutor)).get();
+                    return location != null
+                        ? new JsonResourceWebAuthnCredentialRepository(casProperties, location, webAuthnCredentialRegistrationCipherExecutor)
+                        : new InMemoryRegistrationStorage(casProperties, webAuthnCredentialRegistrationCipherExecutor);
                 })
                 .otherwiseProxy()
                 .get();

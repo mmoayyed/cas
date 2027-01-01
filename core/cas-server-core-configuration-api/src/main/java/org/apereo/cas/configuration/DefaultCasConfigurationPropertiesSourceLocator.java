@@ -73,7 +73,7 @@ public class DefaultCasConfigurationPropertiesSourceLocator implements CasConfig
             }
         } else {
             LOGGER.info("Configuration directory [{}] is not a directory or cannot be found at the specific path",
-                FunctionUtils.doIfNotNull(config, () -> config, () -> "unspecified").get());
+                config != null ? config : "unspecified");
         }
 
         val embeddedProperties = loadEmbeddedProperties(resourceLoader, environment);

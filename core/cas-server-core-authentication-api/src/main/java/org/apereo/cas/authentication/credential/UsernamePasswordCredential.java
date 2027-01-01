@@ -115,7 +115,7 @@ public class UsernamePasswordCredential extends AbstractCredential implements Mu
      * @return the string
      */
     public @Nullable String toPassword() {
-        return FunctionUtils.doIfNull(this.password, () -> null, () -> new String(this.password)).get();
+        return this.password == null ? null : new String(this.password);
     }
 
     /**

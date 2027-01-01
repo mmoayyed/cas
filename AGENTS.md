@@ -136,6 +136,9 @@ subagents' shell is limited as described above. Hooks run with `python3`.
   `BinaryOperator.<String>maxBy(...)`.
 - Never cache an expensive object in a `ThreadLocal`: each request runs on a new virtual thread, so nothing is ever
   reused. Share a thread-safe object, or build one per call.
+- `FunctionUtils.doIf`, `doIfNotNull` and `doIfNull` with two suppliers are not an `if`: when the first one throws, they log
+  a warning and run the second. Use them only where that fallback is wanted, never where the second is weaker (a no-op
+  cipher, memory storage, a plain id); write an `if` or a conditional expression otherwise.
 - Never call another system, or read `ClientInfoHolder` or `AuthenticationHolder`, in a parallel stream: it runs on the JVM's
   common pool, whose threads the whole application shares and which see neither holder (access rules then refuse).
   Use `.gather(Gatherers.mapConcurrent(limit, ...))`: its virtual threads inherit both. Other thread-locals, such as

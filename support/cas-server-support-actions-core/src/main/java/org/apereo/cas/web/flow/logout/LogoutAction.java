@@ -6,7 +6,6 @@ import org.apereo.cas.logout.LogoutExecutionPlan;
 import org.apereo.cas.logout.LogoutRequestStatus;
 import org.apereo.cas.services.ServicesManager;
 import org.apereo.cas.ticket.registry.TicketRegistry;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.web.cookie.CasCookieBuilder;
 import org.apereo.cas.web.flow.CasWebflowConstants;
 import org.apereo.cas.web.support.ArgumentExtractor;
@@ -41,12 +40,9 @@ public class LogoutAction extends AbstractLogoutAction {
     @Override
     protected Event doInternalExecute(final RequestContext requestContext) {
         val logoutRequests = WebUtils.getLogoutRequests(requestContext);
-        val needFrontSlo = FunctionUtils.doIf(logoutRequests != null,
-                () -> Objects.requireNonNull(logoutRequests)
-                    .stream()
-                    .anyMatch(logoutRequest -> logoutRequest.getStatus() == LogoutRequestStatus.NOT_ATTEMPTED),
-                () -> Boolean.FALSE)
-            .get();
+        val needFrontSlo = logoutRequests != null && logoutRequests
+            .stream()
+            .anyMatch(logoutRequest -> logoutRequest.getStatus() == LogoutRequestStatus.NOT_ATTEMPTED);
 
         val request = WebUtils.getHttpServletRequestFromExternalWebflowContext(requestContext);
         val response = WebUtils.getHttpServletResponseFromExternalWebflowContext(requestContext);

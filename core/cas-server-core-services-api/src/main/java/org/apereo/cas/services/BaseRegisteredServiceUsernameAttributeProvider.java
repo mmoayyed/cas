@@ -76,7 +76,7 @@ public abstract class BaseRegisteredServiceUsernameAttributeProvider implements 
     }
 
     protected String scopeUsernameIfNecessary(final String resolved) {
-        return FunctionUtils.doIfNotNull(scope, () -> "%s@%s".formatted(resolved, scope), () -> resolved).get();
+        return scope != null ? "%s@%s".formatted(resolved, scope) : resolved;
     }
 
     protected String encryptResolvedUsername(final RegisteredServiceUsernameProviderContext context, final String username) {

@@ -3,7 +3,6 @@ package org.apereo.cas.notifications.call;
 import module java.base;
 import org.apereo.cas.authentication.principal.Principal;
 import org.apereo.cas.util.CollectionUtils;
-import org.apereo.cas.util.function.FunctionUtils;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import lombok.SuperBuilder;
@@ -59,9 +58,9 @@ public class PhoneCallRequest {
      * @return the recipients
      */
     public String getRecipient() {
-        return FunctionUtils.doIf(hasAttributeValue(),
-            () -> getAttributeValue().map(Object::toString).orElseGet(this::getTo),
-            this::getTo).get();
+        return hasAttributeValue()
+            ? getAttributeValue().map(Object::toString).orElseGet(this::getTo)
+            : getTo();
     }
 
     /**

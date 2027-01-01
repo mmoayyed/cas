@@ -160,7 +160,6 @@ import org.apereo.cas.util.InternalTicketValidator;
 import org.apereo.cas.util.cipher.CipherExecutorUtils;
 import org.apereo.cas.util.cipher.DefaultCipherExecutorResolver;
 import org.apereo.cas.util.crypto.CipherExecutor;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.http.HttpClient;
 import org.apereo.cas.util.http.HttpRequestUtils;
 import org.apereo.cas.util.spring.beans.BeanSupplier;
@@ -216,17 +215,13 @@ class CasOAuth20Configuration {
         public CipherExecutor oauthAccessTokenJwtCipherExecutor(final CasConfigurationProperties casProperties) {
             val crypto = casProperties.getAuthn().getOauth().getAccessToken().getCrypto();
 
-            val enabled = FunctionUtils.doIf(
-                    !crypto.isEnabled() && StringUtils.isNotBlank(crypto.getEncryption().getKey())
-                        && StringUtils.isNotBlank(crypto.getSigning().getKey()),
-                    () -> {
-                        LOGGER.warn("Default encryption/signing is not enabled explicitly for OAuth access tokens as JWTs if necessary, "
-                            + "yet signing/encryption keys are defined for operations. CAS will proceed to enable "
-                            + "the token encryption/signing functionality.");
-                        return Boolean.TRUE;
-                    },
-                    crypto::isEnabled)
-                .get();
+            var enabled = crypto.isEnabled();
+            if (!enabled && StringUtils.isNotBlank(crypto.getEncryption().getKey()) && StringUtils.isNotBlank(crypto.getSigning().getKey())) {
+                LOGGER.warn("Default encryption/signing is not enabled explicitly for OAuth access tokens as JWTs if necessary, "
+                    + "yet signing/encryption keys are defined for operations. CAS will proceed to enable "
+                    + "the token encryption/signing functionality.");
+                enabled = true;
+            }
 
             if (enabled) {
                 return CipherExecutorUtils.newStringCipherExecutor(crypto, OAuth20JwtAccessTokenCipherExecutor.class);
@@ -865,15 +860,12 @@ class CasOAuth20Configuration {
             public CipherExecutor oauthRegisteredServiceCipherExecutor(final CasConfigurationProperties casProperties) {
                 val crypto = casProperties.getAuthn().getOauth().getCrypto();
 
-                val enabled = FunctionUtils.doIf(
-                        !crypto.isEnabled() && StringUtils.isNotBlank(crypto.getEncryption().getKey()) && StringUtils.isNotBlank(crypto.getSigning().getKey()),
-                        () -> {
-                            LOGGER.warn("Secret encryption/signing is not enabled explicitly in the configuration for OAuth/OIDC services, yet signing/encryption keys "
-                                + "are defined for operations. CAS will proceed to enable the encryption/signing functionality.");
-                            return Boolean.TRUE;
-                        },
-                        crypto::isEnabled)
-                    .get();
+                var enabled = crypto.isEnabled();
+                if (!enabled && StringUtils.isNotBlank(crypto.getEncryption().getKey()) && StringUtils.isNotBlank(crypto.getSigning().getKey())) {
+                    LOGGER.warn("Secret encryption/signing is not enabled explicitly in the configuration for OAuth/OIDC services, yet signing/encryption keys "
+                        + "are defined for operations. CAS will proceed to enable the encryption/signing functionality.");
+                    enabled = true;
+                }
 
                 if (enabled) {
                     return CipherExecutorUtils.newStringCipherExecutor(crypto, OAuth20RegisteredServiceCipherExecutor.class);

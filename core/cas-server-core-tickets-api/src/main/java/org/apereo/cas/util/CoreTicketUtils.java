@@ -4,10 +4,8 @@ import module java.base;
 import org.apereo.cas.configuration.model.core.util.EncryptionRandomizedSigningJwtCryptographyProperties;
 import org.apereo.cas.util.cipher.DefaultTicketCipherExecutor;
 import org.apereo.cas.util.crypto.CipherExecutor;
-import org.apereo.cas.util.function.FunctionUtils;
 import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
-import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 
 /**
@@ -43,18 +41,15 @@ public class CoreTicketUtils {
         final EncryptionRandomizedSigningJwtCryptographyProperties cryptoProps,
         final boolean forceIfBlankKeys, final String registryName) {
 
-        val enabled = FunctionUtils.doIf(
-            !cryptoProps.isEnabled() && StringUtils.isNotBlank(cryptoProps.getEncryption().getKey()) && StringUtils.isNotBlank(cryptoProps.getSigning().getKey()),
-            () -> {
-                LOGGER.warn("Ticket registry encryption/signing for [{}] is not enabled explicitly in the configuration, yet signing/encryption keys "
-                            + "are defined for ticket operations. CAS will proceed to enable the ticket registry encryption/signing functionality. "
-                            + "If you intend to turn off this behavior, consider removing/disabling the signing/encryption keys defined in settings", registryName);
-                LOGGER.debug("Defined signing key is [{}], and defined encryption key is [{}]", cryptoProps.getSigning().getKey(),
-                    cryptoProps.getEncryption().getKey());
-                return Boolean.TRUE;
-            },
-            cryptoProps::isEnabled
-        ).get();
+        var enabled = cryptoProps.isEnabled();
+        if (!enabled && StringUtils.isNotBlank(cryptoProps.getEncryption().getKey()) && StringUtils.isNotBlank(cryptoProps.getSigning().getKey())) {
+            LOGGER.warn("Ticket registry encryption/signing for [{}] is not enabled explicitly in the configuration, yet signing/encryption keys "
+                + "are defined for ticket operations. CAS will proceed to enable the ticket registry encryption/signing functionality. "
+                + "If you intend to turn off this behavior, consider removing/disabling the signing/encryption keys defined in settings", registryName);
+            LOGGER.debug("Defined signing key is [{}], and defined encryption key is [{}]", cryptoProps.getSigning().getKey(),
+                cryptoProps.getEncryption().getKey());
+            enabled = true;
+        }
 
 
         if (enabled || forceIfBlankKeys) {

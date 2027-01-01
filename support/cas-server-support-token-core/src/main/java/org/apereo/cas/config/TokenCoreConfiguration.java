@@ -18,7 +18,6 @@ import org.apereo.cas.token.cipher.RegisteredServiceJwtTicketCipherExecutor;
 import org.apereo.cas.util.InternalTicketValidator;
 import org.apereo.cas.util.cipher.CipherExecutorUtils;
 import org.apereo.cas.util.crypto.CipherExecutor;
-import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.spring.boot.ConditionalOnFeatureEnabled;
 import org.apereo.cas.validation.AuthenticationAttributeReleasePolicy;
 import org.apereo.cas.validation.TicketValidator;
@@ -78,14 +77,12 @@ class TokenCoreConfiguration {
         @ConditionalOnMissingBean(name = "tokenCipherExecutor")
         public CipherExecutor tokenCipherExecutor(final CasConfigurationProperties casProperties) {
             val crypto = casProperties.getAuthn().getToken().getCrypto();
-            val enabled = FunctionUtils.doIf(!crypto.isEnabled()
-                    && StringUtils.isNotBlank(crypto.getEncryption().getKey())
-                    && StringUtils.isNotBlank(crypto.getSigning().getKey()),
-                () -> {
-                    LOGGER.warn("Token encryption/signing is not enabled explicitly in the configuration, yet signing/encryption keys "
-                        + "are defined for operations. CAS will proceed to enable the token encryption/signing functionality.");
-                    return Boolean.TRUE;
-                }, crypto::isEnabled).get();
+            var enabled = crypto.isEnabled();
+            if (!enabled && StringUtils.isNotBlank(crypto.getEncryption().getKey()) && StringUtils.isNotBlank(crypto.getSigning().getKey())) {
+                LOGGER.warn("Token encryption/signing is not enabled explicitly in the configuration, yet signing/encryption keys "
+                    + "are defined for operations. CAS will proceed to enable the token encryption/signing functionality.");
+                enabled = true;
+            }
             if (enabled) {
                 return CipherExecutorUtils.newStringCipherExecutor(crypto, JwtTicketCipherExecutor.class);
             }
