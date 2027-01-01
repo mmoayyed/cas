@@ -31,6 +31,8 @@ import org.springframework.webflow.execution.RequestContext;
 @Slf4j
 @RequiredArgsConstructor
 public class DefaultDelegatedClientIdentityProviderConfigurationProducer implements DelegatedClientIdentityProviderConfigurationProducer {
+    private static final int MAXIMUM_CONCURRENT_PROVIDERS = 16;
+
     private final ObjectProvider<DelegatedClientAuthenticationConfigurationContext> configurationContext;
 
     @Override
@@ -47,11 +49,13 @@ public class DefaultDelegatedClientIdentityProviderConfigurationProducer impleme
 
         val allClients = findAllClients(service, webContext);
         val providers = allClients
-            .parallelStream()
-            .filter(client -> client instanceof IndirectClient
-                && isDelegatedClientAuthorizedForService(client, service, context))
+            .stream()
+            .filter(IndirectClient.class::isInstance)
             .map(IndirectClient.class::cast)
-            .map(Unchecked.function(client -> produce(context, client)))
+            .gather(Gatherers.mapConcurrent(MAXIMUM_CONCURRENT_PROVIDERS, Unchecked.function(client ->
+                isDelegatedClientAuthorizedForService(client, service, context)
+                    ? produce(context, client)
+                    : Optional.<DelegatedClientIdentityProviderConfiguration>empty())))
             .flatMap(Optional::stream)
             .sorted(Comparator.comparing(DelegatedClientIdentityProviderConfiguration::getName))
             .collect(Collectors.toCollection(LinkedHashSet::new));

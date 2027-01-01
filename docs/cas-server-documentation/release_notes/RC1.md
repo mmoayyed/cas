@@ -1426,6 +1426,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   allows; a permission that is disallowed for the user counted as well. The policy also sends its role as a role. It went
   to Grouper as another attribute definition, which Grouper refuses unless one has that name. Check that the configured
   role is the full name of a Grouper role before you upgrade.
+- {: .fixed data-area="authentication"} The login page shows every external identity provider a user may choose
+  ([delegated authentication](../integration/Delegate-Authentication.html)) for an application whose access rules look at
+  the address, browser or headers of the request. Some were missing at random when several providers were configured.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a
