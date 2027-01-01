@@ -7,7 +7,6 @@ import org.apereo.cas.util.function.FunctionUtils;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
-import org.jooq.lambda.Unchecked;
 import org.springframework.shell.core.command.annotation.Command;
 import org.springframework.shell.core.command.annotation.Option;
 import java.net.Proxy;
@@ -40,15 +39,13 @@ public class ValidateEndpointCommand implements CasShellCommand {
 
     private static URLConnection createConnection(final String url, final String proxy) throws Exception {
         val constructedUrl = new URI(url).toURL();
-        return FunctionUtils.doIf(StringUtils.isNotBlank(proxy),
-                Unchecked.supplier(() -> {
-                    val proxyUrl = new URI(proxy).toURL();
-                    LOGGER.info("Using proxy address [{}]", proxy);
-                    val proxyAddr = new InetSocketAddress(proxyUrl.getHost(), proxyUrl.getPort());
-                    return constructedUrl.openConnection(new Proxy(Proxy.Type.HTTP, proxyAddr));
-                }),
-                Unchecked.supplier(constructedUrl::openConnection))
-            .get();
+        if (StringUtils.isBlank(proxy)) {
+            return constructedUrl.openConnection();
+        }
+        val proxyUrl = new URI(proxy).toURL();
+        LOGGER.info("Using proxy address [{}]", proxy);
+        val proxyAddr = new InetSocketAddress(proxyUrl.getHost(), proxyUrl.getPort());
+        return constructedUrl.openConnection(new Proxy(Proxy.Type.HTTP, proxyAddr));
     }
 
     private static String consolidateExceptionMessages(final Throwable throwable) {

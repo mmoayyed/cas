@@ -1454,6 +1454,11 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="tickets"} When tickets are signed and encrypted, a [service ticket](../ticketing/Configuring-Ticketing-Components.html)
   or OAuth authorization code that cannot be protected is an error. CAS used to log a warning and issue it in plain form;
   ticket-granting and proxy tickets already failed.
+- {: .fixed data-area="oidc"} A damaged key file for [UMA](../protocol/OAuth-UMA-Protocol.html) requesting party
+  tokens is reported as an error that names the problem, rather than as a missing file and, later, an empty keystore.
+- {: .fixed data-area="operations"} The [command-line shell](../installation/Configuring-Commandline-Shell.html) command
+  that tests connections to an endpoint refuses a malformed proxy address, rather than connecting without the proxy and
+  reporting success.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a

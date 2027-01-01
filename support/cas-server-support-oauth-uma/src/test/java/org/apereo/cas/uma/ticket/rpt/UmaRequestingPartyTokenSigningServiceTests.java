@@ -10,6 +10,7 @@ import lombok.val;
 import org.jose4j.jwt.JwtClaims;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -32,6 +33,14 @@ class UmaRequestingPartyTokenSigningServiceTests extends BaseUmaEndpointControll
         val service = getRegisteredService(UUID.randomUUID().toString(), UUID.randomUUID().toString());
         assertEquals(JsonWebTokenSigner.ALGORITHM_ALL_EXCEPT_NONE, signingService.getAllowedSigningAlgorithms(service));
         assertThrows(IllegalArgumentException.class, () -> signingService.encode(service, new JwtClaims()));
+    }
+
+    @Test
+    void verifyDamagedJwksIsReported() {
+        val props = new CasConfigurationProperties();
+        val jwks = new ByteArrayResource("{ damaged".getBytes(StandardCharsets.UTF_8));
+        props.getAuthn().getOauth().getUma().getRequestingPartyToken().getJwksFile().setLocation(jwks);
+        assertThrows(RuntimeException.class, () -> new UmaRequestingPartyTokenSigningService(props));
     }
 
     /**

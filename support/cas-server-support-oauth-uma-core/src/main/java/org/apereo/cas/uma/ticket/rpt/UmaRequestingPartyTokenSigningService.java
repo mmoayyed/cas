@@ -9,8 +9,6 @@ import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.jwt.JsonWebTokenSigner;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
-import org.apache.commons.io.IOUtils;
-import org.jooq.lambda.Unchecked;
 import org.jose4j.jwk.JsonWebKeySet;
 import org.jose4j.jwk.PublicJsonWebKey;
 import org.jose4j.jwt.JwtClaims;
@@ -29,16 +27,12 @@ public class UmaRequestingPartyTokenSigningService extends BaseTokenSigningAndEn
 
     public UmaRequestingPartyTokenSigningService(final CasConfigurationProperties properties) {
         val jwksFile = properties.getAuthn().getOauth().getUma().getRequestingPartyToken().getJwksFile().getLocation();
-        this.jsonWebKeySet = FunctionUtils.doIf(ResourceUtils.doesResourceExist(jwksFile),
-                Unchecked.supplier(() -> {
-                    val json = IOUtils.toString(jwksFile.getInputStream(), StandardCharsets.UTF_8);
-                    return new JsonWebKeySet(json);
-                }),
-                () -> {
-                    LOGGER.warn("JWKS file for UMA RPT tokens cannot be located. Tokens cannot be signed and will not be issued");
-                    return new JsonWebKeySet();
-                })
-            .get();
+        if (ResourceUtils.doesResourceExist(jwksFile)) {
+            this.jsonWebKeySet = FunctionUtils.doUnchecked(() -> new JsonWebKeySet(jwksFile.getContentAsString(StandardCharsets.UTF_8)));
+        } else {
+            LOGGER.warn("JWKS file for UMA RPT tokens cannot be located. Tokens cannot be signed and will not be issued");
+            this.jsonWebKeySet = new JsonWebKeySet();
+        }
         this.casProperties = properties;
     }
 
