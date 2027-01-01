@@ -37,9 +37,7 @@ public class JsonResourceWebAuthnCredentialRepository extends BaseWebAuthnCreden
     @Override
     public Collection<CredentialRegistration> getRegistrationsByUsername(final String username) {
         val storage = readFromJsonRepository();
-        return storage.containsKey(username.trim().toLowerCase(Locale.ENGLISH))
-            ? storage.get(username.trim().toLowerCase(Locale.ENGLISH))
-            : new HashSet<>();
+        return storage.getOrDefault(username.trim().toLowerCase(Locale.ENGLISH), new HashSet<>());
     }
 
     @Override

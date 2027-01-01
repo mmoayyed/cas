@@ -108,10 +108,7 @@ public class SamlIdPAuthenticationContext implements Serializable {
      * @return the subcontext
      */
     public SamlIdPAuthenticationContext getSubcontext(final Class<? extends BaseContext> clazz) {
-        if (!contexts.containsKey(clazz.getName())) {
-            contexts.put(clazz.getName(), new SamlIdPAuthenticationContext());
-        }
-        return contexts.get(clazz.getName());
+        return contexts.computeIfAbsent(clazz.getName(), _ -> new SamlIdPAuthenticationContext());
     }
 
     /**

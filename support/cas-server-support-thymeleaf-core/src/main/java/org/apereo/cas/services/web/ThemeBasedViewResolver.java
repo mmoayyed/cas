@@ -61,11 +61,6 @@ public class ThemeBasedViewResolver implements ViewResolver, Ordered {
      * @return the view resolver
      */
     protected ViewResolver getViewResolver(final String theme) {
-        if (resolvers.containsKey(theme)) {
-            return resolvers.get(theme);
-        }
-        val resolver = viewResolverFactory.create(theme);
-        resolvers.put(theme, resolver);
-        return resolver;
+        return resolvers.computeIfAbsent(theme, viewResolverFactory::create);
     }
 }

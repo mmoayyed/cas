@@ -281,10 +281,7 @@ public abstract class AbstractAttributeDefinitionStore implements AttributeDefin
                                                                       final String entry,
                                                                       final AttributeDefinition definition) {
         val attributeKey = StringUtils.defaultIfBlank(definition.getAttribute(), entry);
-        if (attributes.containsKey(attributeKey)) {
-            return attributes.get(attributeKey);
-        }
-        return new ArrayList<>();
+        return attributes.getOrDefault(attributeKey, new ArrayList<>());
     }
 
     /**

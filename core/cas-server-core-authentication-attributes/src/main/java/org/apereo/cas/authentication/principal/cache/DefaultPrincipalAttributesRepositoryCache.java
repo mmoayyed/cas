@@ -82,13 +82,7 @@ public class DefaultPrincipalAttributesRepositoryCache implements PrincipalAttri
 
     private Cache<String, Map<String, List<Object>>> getRegisteredServiceCacheInstance(
         final RegisteredService registeredService, final RegisteredServicePrincipalAttributesRepository repository) {
-
-        val key = buildRegisteredServiceCacheKey(registeredService);
-        if (registeredServicesCache.containsKey(key)) {
-            return registeredServicesCache.get(key);
-        }
-        val cache = initializeCache(repository);
-        registeredServicesCache.put(key, cache);
-        return cache;
+        return registeredServicesCache.computeIfAbsent(buildRegisteredServiceCacheKey(registeredService),
+            _ -> initializeCache(repository));
     }
 }

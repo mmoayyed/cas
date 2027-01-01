@@ -199,7 +199,7 @@ public class JsonGoogleAuthenticatorTokenCredentialRepository extends BaseGoogle
     public long count(final String username) {
         return lock.tryLock(() -> {
             val accounts = readAccountsFromJsonRepository();
-            return accounts.containsKey(username.trim().toLowerCase(Locale.ENGLISH)) ? accounts.get(username.trim().toLowerCase(Locale.ENGLISH)).size() : 0;
+            return accounts.getOrDefault(username.trim().toLowerCase(Locale.ENGLISH), List.of()).size();
         });
     }
 

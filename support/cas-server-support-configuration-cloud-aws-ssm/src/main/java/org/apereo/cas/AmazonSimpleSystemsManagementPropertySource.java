@@ -41,7 +41,8 @@ public class AmazonSimpleSystemsManagementPropertySource extends EnumerablePrope
 
     @Override
     public @Nullable Object getProperty(final String name) {
-        return properties.containsKey(name) ? properties.get(name).value() : null;
+        val property = properties.get(name);
+        return property != null ? property.value() : null;
     }
 
     /**
@@ -76,9 +77,8 @@ public class AmazonSimpleSystemsManagementPropertySource extends EnumerablePrope
 
     @Override
     public void removeProperty(final String name) {
-        val path = properties.containsKey(name)
-            ? properties.get(name).path()
-            : newParameterPath(name);
+        val property = properties.get(name);
+        val path = property != null ? property.path() : newParameterPath(name);
         withClient(client -> client.deleteParameter(builder -> builder.name(path).build()));
         properties.remove(name);
     }
@@ -98,9 +98,8 @@ public class AmazonSimpleSystemsManagementPropertySource extends EnumerablePrope
 
     @Override
     public MutablePropertySource setProperty(final String name, final Object value) {
-        val path = properties.containsKey(name)
-            ? properties.get(name).path()
-            : newParameterPath(name);
+        val property = properties.get(name);
+        val path = property != null ? property.path() : newParameterPath(name);
         withClient(client -> client.putParameter(
             PutParameterRequest.builder()
                 .name(path)

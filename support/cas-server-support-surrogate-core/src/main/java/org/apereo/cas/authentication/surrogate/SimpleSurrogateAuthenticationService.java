@@ -44,9 +44,6 @@ public class SimpleSurrogateAuthenticationService extends BaseSurrogateAuthentic
 
     @Override
     public Collection<String> getImpersonationAccounts(final String username, final Optional<? extends Service> service) {
-        if (this.eligibleAccounts.containsKey(username)) {
-            return this.eligibleAccounts.get(username);
-        }
-        return new ArrayList<>();
+        return this.eligibleAccounts.getOrDefault(username, new ArrayList<>());
     }
 }

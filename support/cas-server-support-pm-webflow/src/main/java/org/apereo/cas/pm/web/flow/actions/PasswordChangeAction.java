@@ -171,8 +171,8 @@ public class PasswordChangeAction extends BaseCasWebflowAction {
         val values = emailAttributes
             .stream()
             .filter(_ -> Objects.nonNull(principal))
-            .filter(attribute -> principal.getAttributes().containsKey(attribute))
             .map(attribute -> principal.getAttributes().get(attribute))
+            .filter(Objects::nonNull)
             .flatMap(List::stream)
             .map(Object::toString)
             .collect(Collectors.toList());

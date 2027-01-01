@@ -71,16 +71,16 @@ public class AmazonS3BucketPropertySource extends EnumerablePropertySource<Suppl
 
     @Override
     public void removeProperty(final String name) {
-        if (properties.containsKey(name)) {
-            val objectKey = properties.get(name).source();
-            properties.remove(name);
-            store(objectKey);
+        val removed = properties.remove(name);
+        if (removed != null) {
+            store(removed.source());
         }
     }
 
     @Override
     public @Nullable Object getProperty(final String name) {
-        return properties.containsKey(name) ? properties.get(name).value() : null;
+        val property = properties.get(name);
+        return property != null ? property.value() : null;
     }
 
     @Override
@@ -90,7 +90,8 @@ public class AmazonS3BucketPropertySource extends EnumerablePropertySource<Suppl
 
     @Override
     public MutablePropertySource setProperty(final String name, final Object value) {
-        val configSource = properties.containsKey(name) ? properties.get(name).source() : "cas.properties";
+        val property = properties.get(name);
+        val configSource = property != null ? property.source() : "cas.properties";
         if (isYaml(configSource) || configSource.endsWith("properties")) {
             properties.put(name, new S3Property(configSource, value));
             store(configSource);

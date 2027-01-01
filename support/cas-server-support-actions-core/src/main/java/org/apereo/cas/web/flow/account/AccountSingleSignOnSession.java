@@ -47,8 +47,9 @@ class AccountSingleSignOnSession implements Serializable {
         this.userAgent = ticket.getAuthentication().getCredentials()
             .stream()
             .map(Credential::getCredentialMetadata)
-            .filter(cred -> cred.getProperties().containsKey(CredentialMetadata.PROPERTY_USER_AGENT))
-            .map(cred -> cred.getProperties().get(CredentialMetadata.PROPERTY_USER_AGENT).toString())
+            .map(cred -> cred.getProperties().get(CredentialMetadata.PROPERTY_USER_AGENT))
+            .filter(Objects::nonNull)
+            .map(Object::toString)
             .findFirst()
             .orElse(StringUtils.EMPTY);
         this.clientIpAddress = CollectionUtils.firstElement(ticket.getAuthentication()

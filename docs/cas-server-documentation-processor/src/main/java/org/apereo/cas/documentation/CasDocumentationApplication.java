@@ -137,15 +137,7 @@ public class CasDocumentationApplication {
                 var desc = cleanDescription(property);
                 property.setDescription(desc);
             })
-            .forEach(property -> {
-                if (groups.containsKey(property.getModule())) {
-                    groups.get(property.getModule()).add(property);
-                } else {
-                    var values = new TreeSet<CasReferenceProperty>();
-                    values.add(property);
-                    groups.put(property.getModule(), values);
-                }
-            });
+            .forEach(property -> groups.computeIfAbsent(property.getModule(), _ -> new TreeSet<>()).add(property));
 
         var dataPath = new File(dataDirectory, projectVersion);
         if (dataPath.exists()) {

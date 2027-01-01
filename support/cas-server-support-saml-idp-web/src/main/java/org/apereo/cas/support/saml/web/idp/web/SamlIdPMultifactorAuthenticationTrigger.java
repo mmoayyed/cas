@@ -88,8 +88,8 @@ public class SamlIdPMultifactorAuthenticationTrigger implements MultifactorAuthe
             .getAttributeValues()
             .stream()
             .map(AttributeValue.class::cast)
-            .filter(val -> mappings.containsKey(val.getTextContent()))
             .map(val -> mappings.get(val.getTextContent()))
+            .filter(Objects::nonNull)
             .toList();
         val providers = MultifactorAuthenticationUtils.getAvailableMultifactorAuthenticationProviders(
             context.getOpenSamlConfigBean().getApplicationContext());

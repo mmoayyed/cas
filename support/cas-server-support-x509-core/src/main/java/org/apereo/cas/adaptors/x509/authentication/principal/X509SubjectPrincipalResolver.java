@@ -96,11 +96,8 @@ public class X509SubjectPrincipalResolver extends AbstractX509PrincipalResolver 
         val rdnSequence = new NameReader(certificate).readSubject();
         while (m.find()) {
             val name = m.group(1);
-            if (!attrMap.containsKey(name)) {
-                val values = getAttributeValues(rdnSequence, StandardAttributeType.fromName(name));
-                attrMap.put(name, new AttributeContext(values));
-            }
-            val context = attrMap.get(name);
+            val context = attrMap.computeIfAbsent(name,
+                key -> new AttributeContext(getAttributeValues(rdnSequence, StandardAttributeType.fromName(key))));
             m.appendReplacement(sb, context.nextValue());
         }
         m.appendTail(sb);
