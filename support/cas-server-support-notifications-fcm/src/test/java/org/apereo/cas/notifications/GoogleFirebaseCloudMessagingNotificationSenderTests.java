@@ -61,9 +61,7 @@ class GoogleFirebaseCloudMessagingNotificationSenderTests {
         assertNotNull(notificationSender);
         val id = UUID.randomUUID().toString();
         val principal = CoreAuthenticationTestUtils.getPrincipal(Map.of("registrationToken", List.of(id)));
-        assertDoesNotThrow(() -> {
-            notificationSender.notify(principal, Map.of("title", "Hello", "message", "World"));
-        });
+        assertDoesNotThrow(() -> notificationSender.notify(principal, Map.of("title", "Hello", "message", "World")));
     }
 
 }

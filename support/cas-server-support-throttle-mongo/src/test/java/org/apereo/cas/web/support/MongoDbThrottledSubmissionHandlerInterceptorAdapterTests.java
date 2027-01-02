@@ -69,7 +69,7 @@ class MongoDbThrottledSubmissionHandlerInterceptorAdapterTests extends
         assertEquals(HttpStatus.SC_UNAUTHORIZED, login(username, "badpassword", IP_ADDRESS).getStatus());
         val record = throttleSubmissionStore.entries()
             .filter(entry -> Strings.CI.equals(entry.getUsername(), username))
-            .filter(entry -> !AbstractThrottledSubmissionsStore.isAccountKey(entry))
+            .filter(Predicate.not(AbstractThrottledSubmissionsStore::isAccountKey))
             .findFirst()
             .orElseThrow();
         assertEquals(IP_ADDRESS, record.getClientIpAddress());

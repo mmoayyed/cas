@@ -94,9 +94,7 @@ class CasTomcatServletWebServerFactoryCloudClusterTests {
         when(tomcat.getService()).thenReturn(service);
         when(tomcat.getServer()).thenReturn(server);
 
-        assertDoesNotThrow(() -> {
-            factory.getTomcatWebServer(tomcat);
-        });
+        assertDoesNotThrow(() -> factory.getTomcatWebServer(tomcat));
     }
 
     @Test
@@ -126,8 +124,6 @@ class CasTomcatServletWebServerFactoryCloudClusterTests {
         when(tc.getService()).thenReturn(service);
         when(tc.getServer()).thenReturn(server);
 
-        assertDoesNotThrow(() -> {
-            factory.getTomcatWebServer(tc);
-        });
+        assertDoesNotThrow(() -> factory.getTomcatWebServer(tc));
     }
 }

@@ -215,7 +215,7 @@ public abstract class AbstractServiceRegistryTests {
             serviceRegistry.save(buildRegisteredServiceInstance(401, type)
                 .setId(RegisteredServiceDefinition.INITIAL_IDENTIFIER_VALUE));
             val services = serviceRegistry.load();
-            services.forEach(registeredService -> serviceRegistry.delete(registeredService));
+            services.forEach(serviceRegistry::delete);
             assertEquals(0, serviceRegistry.load().size());
         });
     }
@@ -524,7 +524,7 @@ public abstract class AbstractServiceRegistryTests {
             val list = IntStream.range(1, 5)
                 .mapToObj(i -> buildRegisteredServiceInstance(RandomUtils.nextInt(), type)
                     .setId(RegisteredServiceDefinition.INITIAL_IDENTIFIER_VALUE))
-                .map(r -> serviceRegistry.save(r))
+                .map(serviceRegistry::save)
                 .toList();
 
             list.forEach(r2 -> {

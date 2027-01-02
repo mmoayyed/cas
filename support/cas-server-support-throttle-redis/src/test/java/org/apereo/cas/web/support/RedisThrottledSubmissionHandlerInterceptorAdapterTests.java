@@ -67,7 +67,7 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
         login(username, "badpassword", IP_ADDRESS);
         val record = throttleSubmissionStore.entries()
             .filter(entry -> Strings.CI.equals(entry.getUsername(), username))
-            .filter(entry -> !AbstractThrottledSubmissionsStore.isAccountKey(entry))
+            .filter(Predicate.not(AbstractThrottledSubmissionsStore::isAccountKey))
             .findFirst()
             .orElseThrow();
         val ttl = throttleRedisTemplate.getExpire(RedisThrottledSubmissionsStore.KEY_PREFIX + record.getKey(), TimeUnit.MILLISECONDS);
@@ -134,7 +134,7 @@ class RedisThrottledSubmissionHandlerInterceptorAdapterTests extends BaseThrottl
         login(username.toUpperCase(Locale.ROOT), "badpassword", IP_ADDRESS);
         login(username.toLowerCase(Locale.ROOT), "badpassword", IP_ADDRESS);
         assertEquals(1, throttleSubmissionStore.entries().filter(entry -> Strings.CI.equals(entry.getUsername(), username))
-            .filter(entry -> !AbstractThrottledSubmissionsStore.isAccountKey(entry)).count());
+            .filter(Predicate.not(AbstractThrottledSubmissionsStore::isAccountKey)).count());
         throttleSubmissionStore.removeIf(entry -> Strings.CI.equals(entry.getUsername(), username));
         assertEquals(0, throttleSubmissionStore.entries().filter(entry -> Strings.CI.equals(entry.getUsername(), username)).count());
     }

@@ -45,8 +45,6 @@ class AzureMapsGeoLocationServiceTests {
         assertEquals(37.45, resp.getLatitude());
         assertEquals(122.26, resp.getLongitude());
         assertFalse(resp.getAddresses().isEmpty());
-        assertDoesNotThrow(() -> {
-            geoLocationService.locate(InetAddress.getByName("www.github.com"));
-        });
+        assertDoesNotThrow(() -> geoLocationService.locate(InetAddress.getByName("www.github.com")));
     }
 }

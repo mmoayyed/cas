@@ -815,7 +815,7 @@ public abstract class BaseTicketRegistryTests {
         }
 
         val ticketRegistryTickets = ticketRegistry.getTickets();
-        tickets.stream().filter(ticket -> !ticketRegistryTickets.contains(ticket))
+        tickets.stream().filter(Predicate.not(ticketRegistryTickets::contains))
             .forEach(ticket -> {
                 throw new AssertionError("Ticket " + ticket + " was not found in retrieval of collection of all tickets.");
             });

@@ -828,10 +828,7 @@ class OidcWellKnownFederationEndpointControllerTests {
 
         @Test
         void verifyOperation() throws Exception {
-            val thrown = assertThrows(ServletException.class, () -> {
-                mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
-                        .with(withHttpRequestProcessor()));
-            });
+            val thrown = assertThrows(ServletException.class, () -> mockMvc.perform(get(FEDERATION_ENDPOINT_URL).with(withHttpRequestProcessor())));
             assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("Federation role [TRUST_ANCHOR] is not supported for OpenID Provider", thrown.getCause().getMessage());
         }
@@ -852,10 +849,7 @@ class OidcWellKnownFederationEndpointControllerTests {
 
         @Test
         void verifyOperation() throws Exception {
-            val thrown = assertThrows(ServletException.class, () -> {
-                mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
-                        .with(withHttpRequestProcessor()));
-            });
+            val thrown = assertThrows(ServletException.class, () -> mockMvc.perform(get(FEDERATION_ENDPOINT_URL).with(withHttpRequestProcessor())));
             assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("Federation role [INTERMEDIATE] is not supported for OpenID Provider", thrown.getCause().getMessage());
         }
@@ -874,10 +868,7 @@ class OidcWellKnownFederationEndpointControllerTests {
     class BadRoleTrustAnchorFederationEndpointTests extends AbstractOidcTrustAnchorFederationTests {
         @Test
         void verifyOperation() throws Exception {
-            val thrown = assertThrows(ServletException.class, () -> {
-                mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
-                        .with(withHttpRequestProcessor()));
-            });
+            val thrown = assertThrows(ServletException.class, () -> mockMvc.perform(get(FEDERATION_ENDPOINT_URL).with(withHttpRequestProcessor())));
             assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("Federation role [OPENID_PROVIDER] is not supported for Trust Anchor/Intermediate", thrown.getCause().getMessage());
         }
@@ -898,10 +889,7 @@ class OidcWellKnownFederationEndpointControllerTests {
 
         @Test
         void verifyOperation() throws Exception {
-            val thrown = assertThrows(ServletException.class, () -> {
-                mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
-                        .with(withHttpRequestProcessor()));
-            });
+            val thrown = assertThrows(ServletException.class, () -> mockMvc.perform(get(FEDERATION_ENDPOINT_URL).with(withHttpRequestProcessor())));
             assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("OpenID provider requires authority hint(s)", thrown.getCause().getMessage());
         }
@@ -922,10 +910,7 @@ class OidcWellKnownFederationEndpointControllerTests {
 
         @Test
         void verifyOperation() throws Exception {
-            val thrown = assertThrows(ServletException.class, () -> {
-                mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
-                        .with(withHttpRequestProcessor()));
-            });
+            val thrown = assertThrows(ServletException.class, () -> mockMvc.perform(get(FEDERATION_ENDPOINT_URL).with(withHttpRequestProcessor())));
             assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("Intermediate requires authority hint(s)", thrown.getCause().getMessage());
         }
@@ -947,10 +932,7 @@ class OidcWellKnownFederationEndpointControllerTests {
 
         @Test
         void verifyOperation() throws Exception {
-            val thrown = assertThrows(ServletException.class, () -> {
-                mockMvc.perform(get(FEDERATION_ENDPOINT_URL)
-                        .with(withHttpRequestProcessor()));
-            });
+            val thrown = assertThrows(ServletException.class, () -> mockMvc.perform(get(FEDERATION_ENDPOINT_URL).with(withHttpRequestProcessor())));
             assertInstanceOf(IllegalArgumentException.class, thrown.getCause());
             assertEquals("Trust anchor requires no authority hints", thrown.getCause().getMessage());
         }

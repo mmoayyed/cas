@@ -90,11 +90,9 @@ class GoogleCloudSecretsManagerCloudConfigBootstrapConfigurationTests {
                         )
                         .build();
 
-                FunctionUtils.doAndHandle(_ -> {
-                    client.deleteSecret(DeleteSecretRequest.newBuilder()
-                        .setName("projects/1234567890/secrets/" + secretId)
-                        .build());
-                });
+                FunctionUtils.doAndHandle(_ -> client.deleteSecret(DeleteSecretRequest.newBuilder()
+                    .setName("projects/1234567890/secrets/" + secretId)
+                    .build()));
 
                 client.createSecret(
                     CreateSecretRequest.newBuilder()

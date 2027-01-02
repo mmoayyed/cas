@@ -195,9 +195,7 @@ class DefaultCentralAuthenticationServiceTests {
             val ctx = CoreAuthenticationTestUtils.getAuthenticationResult(getAuthenticationSystemSupport());
             val ticketId = getCentralAuthenticationService().createTicketGrantingTicket(ctx);
             val serviceTicketId = getCentralAuthenticationService().grantServiceTicket(ticketId.getId(), getService(), ctx);
-            assertDoesNotThrow(() -> {
-                getTicketRegistry().deleteTicket(serviceTicketId.getId());
-            });
+            assertDoesNotThrow(() -> getTicketRegistry().deleteTicket(serviceTicketId.getId()));
         }
 
         @Test

@@ -26,9 +26,7 @@ class OidcUserProfileSigningAndEncryptionServiceTests extends AbstractOidcTests 
         service.setUserInfoSigningAlg("RS256");
         val input = oidcUserProfileSigningAndEncryptionService.encode(service, getClaims());
         assertFalse(input.isEmpty());
-        assertDoesNotThrow(() -> {
-            oidcUserProfileSigningAndEncryptionService.decode(input, Optional.of(service));
-        });
+        assertDoesNotThrow(() -> oidcUserProfileSigningAndEncryptionService.decode(input, Optional.of(service)));
     }
 
     /**

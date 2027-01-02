@@ -227,7 +227,7 @@ public abstract class BaseThrottledSubmissionHandlerInterceptorAdapterTests {
         failUpToThreshold(username, address);
         assertEquals(HttpStatus.SC_TOO_MANY_REQUESTS, login(username, "badpassword", address).getStatus());
         val records = store.entries().filter(record -> Strings.CI.equals(username, record.getUsername()))
-            .filter(record -> !AbstractThrottledSubmissionsStore.isAccountKey(record)).toList();
+            .filter(Predicate.not(AbstractThrottledSubmissionsStore::isAccountKey)).toList();
         assertEquals(1, records.size());
         assertTrue(records.getFirst().isStillInExpirationWindow());
         getThrottle().release();

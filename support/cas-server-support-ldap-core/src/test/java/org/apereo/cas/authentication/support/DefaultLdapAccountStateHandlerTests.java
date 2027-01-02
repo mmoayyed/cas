@@ -43,9 +43,7 @@ class DefaultLdapAccountStateHandlerTests {
         assertThrows(AccountLockedException.class, () -> handler.handle(response, new PasswordPolicyContext()));
 
         when(response.getDiagnosticMessage()).thenReturn("error unknown");
-        assertDoesNotThrow(() -> {
-            handler.handle(response, new PasswordPolicyContext());
-        });
+        assertDoesNotThrow(() -> handler.handle(response, new PasswordPolicyContext()));
     }
 
     @Test
@@ -69,9 +67,7 @@ class DefaultLdapAccountStateHandlerTests {
         val entry = new LdapEntry();
         when(response.getLdapEntry()).thenReturn(entry);
         when(response.isSuccess()).thenReturn(Boolean.TRUE);
-        assertDoesNotThrow(() -> {
-            handler.handle(response, new PasswordPolicyContext());
-        });
+        assertDoesNotThrow(() -> handler.handle(response, new PasswordPolicyContext()));
     }
 
     @Test
@@ -84,16 +80,12 @@ class DefaultLdapAccountStateHandlerTests {
         when(response.getAccountState()).thenReturn(accountState);
         when(response.getLdapEntry()).thenReturn(entry);
         when(response.isSuccess()).thenReturn(Boolean.TRUE);
-        assertDoesNotThrow(() -> {
-            handler.handle(response, new PasswordPolicyContext());
-        });
+        assertDoesNotThrow(() -> handler.handle(response, new PasswordPolicyContext()));
 
         val warning = mock(AccountState.Warning.class);
         when(accountState.getWarning()).thenReturn(warning);
         when(response.getAccountState()).thenReturn(accountState);
-        assertDoesNotThrow(() -> {
-            handler.handle(response, new PasswordPolicyContext());
-        });
+        assertDoesNotThrow(() -> handler.handle(response, new PasswordPolicyContext()));
     }
 
 }

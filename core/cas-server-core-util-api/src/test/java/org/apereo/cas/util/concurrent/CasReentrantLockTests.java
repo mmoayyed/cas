@@ -19,9 +19,7 @@ class CasReentrantLockTests {
     void verifyReentrantExecution() {
         val lock = new CasReentrantLock();
         val result = new AtomicReference<String>();
-        lock.execute(() -> {
-            result.set(lock.execute(() -> "result"));
-        });
+        lock.execute(() -> result.set(lock.execute(() -> "result")));
         assertEquals("result", result.get());
     }
 

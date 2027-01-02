@@ -839,7 +839,7 @@ public abstract class AbstractOAuth20Tests {
                 .map(OAuth20TokenExchangeTypes::from)
                 .orElse(null))
             .subjectToken(oauthRequestParameterResolver.resolveRequestParameter(request, OAuth20Constants.SUBJECT_TOKEN)
-                .map(token -> ticketRegistry.getTicket(token))
+                .map(ticketRegistry::getTicket)
                 .orElse(null))
             .tokenExchangeTargets(oauthRequestParameterResolver.resolveRequestedAudience(request))
             .build();

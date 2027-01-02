@@ -32,8 +32,6 @@ class AcmeAuthorizationExecutorTests extends BaseAcmeTests {
     void verifyOperation() {
         val auth = mock(Authorization.class);
         assertTrue(acmeAuthorizationExecutor.find(auth).isEmpty());
-        assertDoesNotThrow(() -> {
-            acmeAuthorizationExecutor.execute(mock(Order.class), mock(CSRBuilder.class));
-        });
+        assertDoesNotThrow(() -> acmeAuthorizationExecutor.execute(mock(Order.class), mock(CSRBuilder.class)));
     }
 }

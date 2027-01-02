@@ -134,7 +134,7 @@ class PersonDirectoryPrincipalResolverConcurrencyTests {
             .collect(Collectors.toList());
 
         val runnables = userList.stream().map(user -> new PersonAttrGetter(personDirectoryResolver, user))
-            .collect(Collectors.toCollection(() -> new ArrayList<CheckedRunnable>()));
+            .collect(Collectors.toCollection(ArrayList<CheckedRunnable>::new));
         assertConcurrent("Getting persons", runnables, 600);
     }
 

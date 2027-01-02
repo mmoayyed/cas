@@ -45,9 +45,7 @@ class GoogleMapsGeoLocationServiceTests {
         assertEquals(40.689060, resp.getLatitude());
         assertEquals(-74.044636, resp.getLongitude());
         assertTrue(resp.getAddresses().isEmpty());
-        assertDoesNotThrow(() -> {
-            geoLocationService.locate(InetAddress.getByName("www.github.com"));
-        });
+        assertDoesNotThrow(() -> geoLocationService.locate(InetAddress.getByName("www.github.com")));
     }
 
     @Test

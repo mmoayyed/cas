@@ -214,9 +214,7 @@ class DefaultAuthenticationEventExecutionPlanTests {
         static class AuthenticationTestConfiguration {
             @Bean
             public AuthenticationEventExecutionPlanConfigurer authenticationPlanConfigurer() {
-                return plan -> {
-                    plan.registerAuthenticationHandlersWithPrincipalResolver(List.of(new SimpleTestUsernamePasswordAuthenticationHandler()), List.of());
-                };
+                return plan -> plan.registerAuthenticationHandlersWithPrincipalResolver(List.of(new SimpleTestUsernamePasswordAuthenticationHandler()), List.of());
             }
         }
         

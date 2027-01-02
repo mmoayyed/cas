@@ -220,9 +220,7 @@ class MongoDbServiceRegistryChangeStreamWatcherTests {
             fixture.watcher.start();
             await().atMost(Duration.ofSeconds(5)).until(() -> worker.get() != null
                 && worker.get().getState() == Thread.State.TIMED_WAITING);
-            assertTimeout(Duration.ofSeconds(3), () -> {
-                fixture.watcher.stop();
-            });
+            assertTimeout(Duration.ofSeconds(3), () -> fixture.watcher.stop());
             assertFalse(fixture.watcher.isRunning());
             assertFalse(worker.get().isAlive());
             verify(fixture.cursor).close();
