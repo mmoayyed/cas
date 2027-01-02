@@ -81,11 +81,8 @@ public abstract class BaseTokenSigningAndEncryptionService implements OAuth20Tok
             claims.unsetClaim("cty");
         }
         return JsonWebTokenSigner.builder()
-            .key(Optional.ofNullable(jsonWebKey)
-                .map(PublicJsonWebKey::getPrivateKey)
-                .orElse(null))
-            .keyId(Optional.ofNullable(jsonWebKey)
-                .map(PublicJsonWebKey::getKeyId)
+            .key(jsonWebKey.getPrivateKey())
+            .keyId(Optional.ofNullable(jsonWebKey.getKeyId())
                 .orElseGet(() -> UUID.randomUUID().toString()))
             .algorithm(getJsonWebKeySigningAlgorithm(registeredService, jsonWebKey))
             .allowedAlgorithms(new LinkedHashSet<>(getAllowedSigningAlgorithms(registeredService)))

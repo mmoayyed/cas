@@ -160,7 +160,7 @@ public class CasConsentCoreAutoConfiguration {
             final ConfigurableApplicationContext applicationContext,
             final CasConfigurationProperties casProperties) {
             return BeanSupplier.of(ConsentRepositoryBuilder.class)
-                .when(BeanCondition.on("cas.consent.json.location").exists().given(applicationContext.getEnvironment()))
+                .when(BeanCondition.on("cas.consent.json.location").given(applicationContext.getEnvironment()))
                 .supply(() -> {
                     val location = casProperties.getConsent().getJson().getLocation();
                     LOGGER.warn("Storing consent records in [{}]. This MAY NOT be appropriate in production. "

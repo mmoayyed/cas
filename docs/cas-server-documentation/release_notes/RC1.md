@@ -403,6 +403,8 @@ return types and fields. We will gradually extend the coverage of such annotatio
 and will integrate the Gradle build tool with tools such as [NullAway](https://github.com/uber/NullAway) to prevent nullness contract violations
 during compile time.
 
+- {: .changed data-area="project"} The null checks of the build now cover about twice as many packages.
+
 ### AI Coding Assistants
 {: .new data-area="project"}
 
@@ -1442,11 +1444,13 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
 - {: .fixed data-area="authentication"} Trusted devices kept in a
   [JSON file](../mfa/Multifactor-TrustedDevice-Authentication-Storage-JSON.html) are no longer lost when the file cannot
   be read. At startup, CAS used to keep new devices in memory until the next restart; it now reports the file as an
-  error. While running, a damaged file used to empty the list, and the next device saved erased all others.
+  error. While running, a damaged file used to empty the list, and the next device saved erased all others; on Linux, the
+  reload that follows each device saved could read the file while it was written, with the same result.
 - {: .fixed data-area="authentication"} Attribute consent decisions kept in a
   [JSON file](../integration/Attribute-Release-Consent-Storage-JSON.html) are remembered again. Since 8.0.0, CAS could not
   read the decisions it had saved, so users were asked for consent again and the next decision erased all others. A file
-  that cannot be read is now reported as an error, and decisions saved at the same time no longer replace each other.
+  that cannot be read is now reported as an error, and decisions saved at the same time no longer replace each other. CAS
+  also keeps decisions in the file when it does not exist yet, and creates it, rather than keeping them in memory.
 - {: .fixed data-area="saml"} The [command-line shell](../installation/Configuring-Commandline-Shell.html) generates
   SAML2 identity provider metadata in an empty directory without `--force`. With `--force`, it now generates metadata that
   already exists again, with the same certificates and keys, and keeps the previous file as a backup; it used to leave
@@ -1474,6 +1478,9 @@ The [MCP server](../installation/Admin-MCP-Server.html) offers more tools, promp
   [command-line shell](../installation/Configuring-Commandline-Shell.html) cannot reach, a service ticket that is refused
   by an authentication or access policy, a SAML2 assertion that cannot be encrypted and a WebAuthn attestation certificate
   that cannot be read.
+- {: .fixed data-area="operations"} [Native images](../installation/GraalVM-NativeImage-Installation.html) include the
+  serialization hints of tenant policies, and the reflection hints of a few JDK types, that CAS declared but never
+  registered.
 - {: .changed data-area="project"} Internal cleanup replaces older Java constructs with current language features, with no
   intended change in behavior. Several small request and result types that
   [custom extensions](../configuration/Configuration-Management-Extensions.html) may receive, such as the one given to a

@@ -12,6 +12,7 @@ import lombok.extern.slf4j.Slf4j;
 import lombok.val;
 import org.apache.commons.lang3.StringUtils;
 import org.apereo.inspektr.common.web.ClientInfoHolder;
+import org.jspecify.annotations.Nullable;
 import org.springframework.webflow.execution.RequestContext;
 
 /**
@@ -24,7 +25,7 @@ import org.springframework.webflow.execution.RequestContext;
 @RequiredArgsConstructor
 public class DefaultAdaptiveAuthenticationPolicy implements AdaptiveAuthenticationPolicy {
 
-    private final GeoLocationService geoLocationService;
+    private final @Nullable GeoLocationService geoLocationService;
 
     private final IPAddressIntelligenceService ipAddressIntelligenceService;
 

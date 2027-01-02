@@ -158,7 +158,9 @@ subagents' shell is limited as described above. Hooks run with `python3`.
 - NullAway (JSpecify mode) does not carry a `containsKey` check over to `get`. Once a package is `@NullMarked`, a map
   whose values are `@Nullable` (Spring Boot's `AuditEvent.getData()`) fails `compileJava` on `map.get(key).toString()`.
   Read the value once and handle null, e.g. `Objects.toString(map.get(key), null)`; null-marking a package surfaces these
-  in code nobody touched, so compile the module after adding a `package-info.java`.
+  in code nobody touched, so compile the module after adding a `package-info.java`. The mark counts for the
+  whole package in every module that has the `package-info` on its compile classpath, including classes of that package that
+  come from unmarked modules, so compile the dependent modules too.
 
 ## Security-sensitive change discipline
 

@@ -52,7 +52,7 @@ public class LdapPersonAttributeDao extends AbstractQueryPersonAttributeDao<Filt
     private SearchResultHandler[] searchResultHandlers;
 
     @Override
-    protected List<PersonAttributes> getPeopleForQuery(@Nullable final FilterTemplate filter, final String userName) {
+    protected List<PersonAttributes> getPeopleForQuery(@Nullable final FilterTemplate filter, @Nullable final String userName) {
         try {
             Objects.requireNonNull(this.searchFilter, "Search filter cannot be null");
             val search = new SearchOperation(this.connectionFactory);

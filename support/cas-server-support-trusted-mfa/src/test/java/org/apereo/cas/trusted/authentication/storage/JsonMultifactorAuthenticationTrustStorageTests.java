@@ -90,15 +90,49 @@ class JsonMultifactorAuthenticationTrustStorageTests extends AbstractMultifactor
         };
         val properties = new TrustedDevicesMultifactorProperties();
         val storage = new JsonMultifactorAuthenticationTrustStorage(properties, CipherExecutor.noOpOfSerializableToString(), location, keyGenerationStrategy);
-        val first = storage.save(getMultifactorAuthenticationTrustRecord());
-        damaged.set(true);
-        assertThrows(RuntimeException.class, () -> storage.save(getMultifactorAuthenticationTrustRecord()));
-        damaged.set(false);
-        val last = storage.save(getMultifactorAuthenticationTrustRecord());
+        try {
+            val first = storage.save(getMultifactorAuthenticationTrustRecord());
+            damaged.set(true);
+            assertThrows(RuntimeException.class, () -> storage.save(getMultifactorAuthenticationTrustRecord()));
+            damaged.set(false);
+            val last = storage.save(getMultifactorAuthenticationTrustRecord());
 
-        val reopened = new JsonMultifactorAuthenticationTrustStorage(properties, CipherExecutor.noOpOfSerializableToString(), location, keyGenerationStrategy);
-        assertEquals(1, reopened.get(first.getPrincipal()).size());
-        assertEquals(1, reopened.get(last.getPrincipal()).size());
+            val reopened = new JsonMultifactorAuthenticationTrustStorage(properties, CipherExecutor.noOpOfSerializableToString(), location, keyGenerationStrategy);
+            try {
+                assertEquals(1, reopened.get(first.getPrincipal()).size());
+                assertEquals(1, reopened.get(last.getPrincipal()).size());
+            } finally {
+                reopened.destroy();
+            }
+        } finally {
+            storage.destroy();
+        }
+    }
+
+    /**
+     * Records saved one after another all reach the file. On Linux the file watcher reloads the file as soon as a write
+     * truncates it; were that reload to read the file empty, the next record saved would erase the others.
+     *
+     * @param directory the directory of the file
+     */
+    @Test
+    void verifyRecordsSavedInSuccessionAreKept(@TempDir final Path directory) {
+        val location = new FileSystemResource(directory.resolve("devices.json"));
+        val properties = new TrustedDevicesMultifactorProperties();
+        val storage = new JsonMultifactorAuthenticationTrustStorage(properties, CipherExecutor.noOpOfSerializableToString(), location, keyGenerationStrategy);
+        try {
+            val principals = IntStream.range(0, 50)
+                .mapToObj(_ -> storage.save(getMultifactorAuthenticationTrustRecord()).getPrincipal())
+                .toList();
+            val reopened = new JsonMultifactorAuthenticationTrustStorage(properties, CipherExecutor.noOpOfSerializableToString(), location, keyGenerationStrategy);
+            try {
+                assertTrue(principals.stream().allMatch(principal -> reopened.get(principal).size() == 1));
+            } finally {
+                reopened.destroy();
+            }
+        } finally {
+            storage.destroy();
+        }
     }
 
     /**

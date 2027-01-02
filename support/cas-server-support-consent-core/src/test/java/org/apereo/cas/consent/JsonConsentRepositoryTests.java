@@ -4,6 +4,7 @@ import module java.base;
 import org.apereo.cas.test.CasTestExtension;
 import lombok.Getter;
 import lombok.val;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,10 +27,29 @@ import static org.junit.jupiter.api.Assertions.*;
 @Tag("FileSystem")
 @ExtendWith(CasTestExtension.class)
 class JsonConsentRepositoryTests extends BaseConsentRepositoryTests {
+    private static final Path JSON_FILE = Path.of(System.getProperty("java.io.tmpdir"), "ConsentRepository.json");
 
     @Autowired
     @Qualifier(ConsentRepository.BEAN_NAME)
     protected ConsentRepository repository;
+
+    @BeforeAll
+    public static void beforeAll() throws Exception {
+        Files.deleteIfExists(JSON_FILE);
+    }
+
+    /**
+     * The configured file is used even when it does not exist yet: CAS creates it with the first decision, rather than
+     * keeping decisions in memory.
+     *
+     * @throws Throwable in case of failure
+     */
+    @Test
+    void verifyDecisionsAreWrittenToNewFile() throws Throwable {
+        val user = UUID.randomUUID().toString();
+        repository.storeConsentDecision(BUILDER.build(SVC, REG_SVC, user, ATTR));
+        assertTrue(readPrincipals(new FileSystemResource(JSON_FILE)).contains(user));
+    }
 
     @Test
     void verifyConsentDecisionId() throws Throwable {

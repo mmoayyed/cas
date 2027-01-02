@@ -1,6 +1,7 @@
 package org.apereo.cas.authentication.principal.attribute;
 
 import module java.base;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Provider for the username attribute to use when one is not otherwise provided.
@@ -22,5 +23,5 @@ public interface UsernameAttributeProvider {
      * @param query The query map of attributes
      * @return The username included in the query, determined using the username attribute. Returns null if no username attribute is included in the query.
      */
-    String getUsernameFromQuery(Map<String, List<Object>> query);
+    @Nullable String getUsernameFromQuery(Map<String, List<Object>> query);
 }

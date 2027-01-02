@@ -73,7 +73,7 @@ public class ComplexPersonAttributeDao extends AbstractQueryPersonAttributeDao<S
     }
 
     @Override
-    protected @Nullable List<PersonAttributes> getPeopleForQuery(@Nullable final String seedValue, final String queryUserName) {
+    protected @Nullable List<PersonAttributes> getPeopleForQuery(@Nullable final String seedValue, @Nullable final String queryUserName) {
         if (seedValue != null && seedValue.contains(PersonAttributeDao.WILDCARD)) {
             val seedPattern = compilePattern(seedValue);
             val results = new ArrayList<PersonAttributes>();
@@ -104,7 +104,7 @@ public class ComplexPersonAttributeDao extends AbstractQueryPersonAttributeDao<S
         return list;
     }
 
-    private PersonAttributes createPerson(final @Nullable String seedValue, final String queryUserName,
+    private PersonAttributes createPerson(final @Nullable String seedValue, final @Nullable String queryUserName,
                                           final Map<String, List<Object>> attributes) {
         val userNameAttribute = getConfiguredUserNameAttribute();
         if (isUserNameAttributeConfigured() && attributes.containsKey(userNameAttribute)) {

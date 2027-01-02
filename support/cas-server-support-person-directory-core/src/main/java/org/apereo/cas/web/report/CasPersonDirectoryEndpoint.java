@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.actuate.endpoint.Access;
 import org.springframework.boot.actuate.endpoint.annotation.Endpoint;
@@ -52,7 +53,7 @@ public class CasPersonDirectoryEndpoint extends BaseCasRestActuatorEndpoint {
     @Operation(summary = "Display cached attributes in the attribute repository for user. If attributes are found in the cache, they are returned. "
         + "Otherwise, attribute repositories will be contacted to fetch and cache person attributes again",
         parameters = @Parameter(name = "username", required = true, in = ParameterIn.PATH, description = "The username to look up"))
-    public PersonAttributes showCachedAttributesFor(@PathVariable final String username) {
+    public @Nullable PersonAttributes showCachedAttributesFor(@PathVariable final String username) {
         val cachingRepository = getCachingPersonAttributeDao();
         return cachingRepository.getPerson(username);
     }

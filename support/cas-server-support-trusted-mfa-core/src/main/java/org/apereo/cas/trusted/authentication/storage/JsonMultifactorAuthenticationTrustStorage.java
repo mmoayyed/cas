@@ -6,6 +6,7 @@ import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustR
 import org.apereo.cas.trusted.authentication.api.MultifactorAuthenticationTrustRecordKeyGenerator;
 import org.apereo.cas.util.DateTimeUtils;
 import org.apereo.cas.util.ResourceUtils;
+import org.apereo.cas.util.concurrent.CasReentrantLock;
 import org.apereo.cas.util.crypto.CipherExecutor;
 import org.apereo.cas.util.function.FunctionUtils;
 import org.apereo.cas.util.io.FileWatcherService;
@@ -33,6 +34,13 @@ public class JsonMultifactorAuthenticationTrustStorage extends BaseMultifactorAu
     private static final ObjectMapper MAPPER = JacksonObjectMapperFactory.builder()
         .defaultTypingEnabled(true).build().toObjectMapper();
 
+    /**
+     * Guards the records while they are changed and written, and the watcher's reload of the resource: on Linux the
+     * watcher is told of a write as soon as the file is truncated, and a reload that read the file empty then would
+     * drop every record, so that the next record saved erased the others from the resource.
+     */
+    private final CasReentrantLock lock = new CasReentrantLock();
+
     private final Resource location;
 
     private Map<String, MultifactorAuthenticationTrustRecord> storage;
@@ -49,7 +57,7 @@ public class JsonMultifactorAuthenticationTrustStorage extends BaseMultifactorAu
         readTrustedRecordsFromResource();
         if (ResourceUtils.isFile(location)) {
             this.watcherService = new FileWatcherService(Unchecked.supplier(location::getFile).get(),
-                _ -> readTrustedRecordsFromResource());
+                _ -> lock.execute(this::readTrustedRecordsFromResource));
             this.watcherService.start(getClass().getSimpleName());
         }
     }
@@ -61,29 +69,33 @@ public class JsonMultifactorAuthenticationTrustStorage extends BaseMultifactorAu
 
     @Override
     public void remove(final String key) {
-        storage.keySet().removeIf(k -> Strings.CI.equals(k, key));
-        writeTrustedRecordsToResource();
+        lock.execute(() -> {
+            storage.keySet().removeIf(k -> Strings.CI.equals(k, key));
+            writeTrustedRecordsToResource();
+        });
     }
 
     @Override
     public void remove(final ZonedDateTime expirationDate) {
-        val results = storage
-            .values()
-            .stream()
-            .filter(entry -> entry.getExpirationDate() != null)
-            .filter(entry -> {
-                val expDate = DateTimeUtils.dateOf(expirationDate);
-                return expDate.compareTo(entry.getExpirationDate()) >= 0;
-            })
-            .sorted()
-            .collect(Collectors.toCollection(LinkedHashSet::new));
+        lock.execute(() -> {
+            val results = storage
+                .values()
+                .stream()
+                .filter(entry -> entry.getExpirationDate() != null)
+                .filter(entry -> {
+                    val expDate = DateTimeUtils.dateOf(expirationDate);
+                    return expDate.compareTo(entry.getExpirationDate()) >= 0;
+                })
+                .sorted()
+                .collect(Collectors.toCollection(LinkedHashSet::new));
 
-        LOGGER.info("Found [{}] expired trusted-device records", results.size());
-        if (!results.isEmpty()) {
-            results.forEach(entry -> storage.remove(entry.getRecordKey()));
-            LOGGER.info("Invalidated and removed [{}] expired records", results.size());
-            writeTrustedRecordsToResource();
-        }
+            LOGGER.info("Found [{}] expired trusted-device records", results.size());
+            if (!results.isEmpty()) {
+                results.forEach(entry -> storage.remove(entry.getRecordKey()));
+                LOGGER.info("Invalidated and removed [{}] expired records", results.size());
+                writeTrustedRecordsToResource();
+            }
+        });
     }
 
     @Override
@@ -132,9 +144,11 @@ public class JsonMultifactorAuthenticationTrustStorage extends BaseMultifactorAu
 
     @Override
     public MultifactorAuthenticationTrustRecord saveInternal(final MultifactorAuthenticationTrustRecord record) {
-        this.storage.put(record.getRecordKey(), record);
-        writeTrustedRecordsToResource();
-        return record;
+        return lock.execute(() -> {
+            this.storage.put(record.getRecordKey(), record);
+            writeTrustedRecordsToResource();
+            return record;
+        });
     }
 
     /**

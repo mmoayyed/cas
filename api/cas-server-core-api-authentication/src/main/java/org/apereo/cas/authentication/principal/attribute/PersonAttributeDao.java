@@ -43,9 +43,9 @@ public interface PersonAttributeDao extends Comparable<PersonAttributeDao>, Orde
      * @return The populated {@link PersonAttributes} for the specified uid, null if no person could be found for the uid.
      * @throws IllegalArgumentException If {@code uid} is {@code null.}
      */
-    PersonAttributes getPerson(String uid,
-                               Set<PersonAttributes> resultPeople,
-                               PersonAttributeDaoFilter filter);
+    @Nullable PersonAttributes getPerson(String uid,
+                                         Set<PersonAttributes> resultPeople,
+                                         PersonAttributeDaoFilter filter);
 
     /**
      * Gets person.
@@ -53,7 +53,7 @@ public interface PersonAttributeDao extends Comparable<PersonAttributeDao>, Orde
      * @param uid the uid
      * @return the person
      */
-    default PersonAttributes getPerson(final String uid) {
+    default @Nullable PersonAttributes getPerson(final String uid) {
         return getPerson(uid, Set.of(), PersonAttributeDaoFilter.alwaysChoose());
     }
 
@@ -64,8 +64,8 @@ public interface PersonAttributeDao extends Comparable<PersonAttributeDao>, Orde
      * @param resultPeople the result people
      * @return the person
      */
-    default PersonAttributes getPerson(final String uid,
-                                       final Set<PersonAttributes> resultPeople) {
+    default @Nullable PersonAttributes getPerson(final String uid,
+                                                 final Set<PersonAttributes> resultPeople) {
         return getPerson(uid, resultPeople, PersonAttributeDaoFilter.alwaysChoose());
     }
 
@@ -84,9 +84,9 @@ public interface PersonAttributeDao extends Comparable<PersonAttributeDao>, Orde
      * found an empty {@link Set} is returned. If the query could not be run null is returned.
      * @throws IllegalArgumentException If {@code query} is {@code null.}
      */
-    Set<PersonAttributes> getPeople(Map<String, Object> query,
-                                    PersonAttributeDaoFilter filter,
-                                    Set<PersonAttributes> resultPeople);
+    @Nullable Set<PersonAttributes> getPeople(Map<String, Object> query,
+                                              PersonAttributeDaoFilter filter,
+                                              Set<PersonAttributes> resultPeople);
 
     /**
      * Gets people.
@@ -94,7 +94,7 @@ public interface PersonAttributeDao extends Comparable<PersonAttributeDao>, Orde
      * @param query the query
      * @return the people
      */
-    default Set<PersonAttributes> getPeople(final Map<String, Object> query) {
+    default @Nullable Set<PersonAttributes> getPeople(final Map<String, Object> query) {
         return getPeople(query, PersonAttributeDaoFilter.alwaysChoose(), Set.of());
     }
 
@@ -105,7 +105,7 @@ public interface PersonAttributeDao extends Comparable<PersonAttributeDao>, Orde
      * @param filter the filter
      * @return the people
      */
-    default Set<PersonAttributes> getPeople(final Map<String, Object> query, final PersonAttributeDaoFilter filter) {
+    default @Nullable Set<PersonAttributes> getPeople(final Map<String, Object> query, final PersonAttributeDaoFilter filter) {
         return getPeople(query, filter, Set.of());
     }
 
@@ -116,8 +116,8 @@ public interface PersonAttributeDao extends Comparable<PersonAttributeDao>, Orde
      * @param resultPeople the result people
      * @return the people
      */
-    default Set<PersonAttributes> getPeople(final Map<String, Object> query,
-                                            final Set<PersonAttributes> resultPeople) {
+    default @Nullable Set<PersonAttributes> getPeople(final Map<String, Object> query,
+                                                      final Set<PersonAttributes> resultPeople) {
         return getPeople(query, PersonAttributeDaoFilter.alwaysChoose(), resultPeople);
     }
 
@@ -186,7 +186,7 @@ public interface PersonAttributeDao extends Comparable<PersonAttributeDao>, Orde
      * @param filter the filter
      * @return A {@link Set} of possible attribute names for user queries.
      */
-    default Set<String> getPossibleUserAttributeNames(final @Nullable PersonAttributeDaoFilter filter) {
+    default @Nullable Set<String> getPossibleUserAttributeNames(final @Nullable PersonAttributeDaoFilter filter) {
         return new LinkedHashSet<>();
     }
 
@@ -200,7 +200,7 @@ public interface PersonAttributeDao extends Comparable<PersonAttributeDao>, Orde
      * @param filter the filter
      * @return The set of attributes that can be used to query for user ids in this dao, null if the set is unknown.
      */
-    default Set<String> getAvailableQueryAttributes(final @Nullable PersonAttributeDaoFilter filter) {
+    default @Nullable Set<String> getAvailableQueryAttributes(final @Nullable PersonAttributeDaoFilter filter) {
         return new LinkedHashSet<>();
     }
 

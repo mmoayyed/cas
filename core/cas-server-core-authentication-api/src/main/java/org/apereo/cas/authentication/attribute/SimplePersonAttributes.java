@@ -31,11 +31,12 @@ public class SimplePersonAttributes implements PersonAttributes {
 
     private final Map<String, List<Object>> attributes;
 
-    private final String name;
+    private final @Nullable String name;
 
     @JsonCreator
     public SimplePersonAttributes(
         @JsonProperty("name")
+        @Nullable
         final String name,
         @JsonProperty("attributes")
         final Map<String, List<Object>> attributes) {
@@ -79,7 +80,8 @@ public class SimplePersonAttributes implements PersonAttributes {
      * @return the simple person attributes
      */
     public SimplePersonAttributes canonicalize(final CaseCanonicalizationMode mode) {
-        val newName = mode.canonicalize(getName());
+        val currentName = getName();
+        val newName = currentName != null ? mode.canonicalize(currentName) : null;
         return new SimplePersonAttributes(newName, getAttributes());
     }
 

@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.aop.SpringProxy;
 import org.springframework.aop.framework.Advised;
 import org.springframework.aot.hint.RuntimeHints;
+import org.springframework.aot.hint.TypeReference;
 import org.springframework.aot.hint.predicate.RuntimeHintsPredicates;
 import org.springframework.beans.factory.FactoryBean;
 import org.springframework.core.DecoratingProxy;
@@ -42,6 +43,10 @@ class CasCoreUtilRuntimeHintsTests {
         assertTrue(RuntimeHintsPredicates.reflection().onType(ZonedDateTime.class).test(hints));
         assertTrue(RuntimeHintsPredicates.reflection().onType(LinkedHashMap.class).test(hints));
         assertTrue(RuntimeHintsPredicates.reflection().onType(TreeSet.class).test(hints));
+
+        assertTrue(RuntimeHintsPredicates.reflection().onType(TypeReference.of("java.util.HashMap$Node")).test(hints));
+        assertTrue(RuntimeHintsPredicates.reflection().onType(TypeReference.of("java.util.HashMap$TreeNode")).test(hints));
+        assertTrue(RuntimeHintsPredicates.reflection().onType(Clock.class).test(hints));
 
         assertTrue(RuntimeHintsPredicates.reflection().onType(Map.Entry.class).test(hints));
         assertTrue(RuntimeHintsPredicates.reflection().onType(Map.class).test(hints));

@@ -1,6 +1,10 @@
 package org.apereo.cas.nativex;
 
 import module java.base;
+import org.apereo.cas.multitenancy.DefaultTenantAuthenticationPolicy;
+import org.apereo.cas.multitenancy.DefaultTenantDelegatedAuthenticationPolicy;
+import org.apereo.cas.multitenancy.DefaultTenantUserInterfacePolicy;
+import org.apereo.cas.multitenancy.TenantCasAuthenticationProtocolPolicy;
 import org.apereo.cas.multitenancy.TenantDefinition;
 import lombok.val;
 import org.junit.jupiter.api.Tag;
@@ -22,5 +26,13 @@ class CasMultitenancyRuntimeHintsTests {
         val hints = new RuntimeHints();
         new CasMultitenancyRuntimeHints().registerHints(hints, getClass().getClassLoader());
         assertTrue(RuntimeHintsPredicates.reflection().onType(TenantDefinition.class).test(hints));
+        for (val type : List.of(
+            TenantDefinition.class,
+            DefaultTenantAuthenticationPolicy.class,
+            DefaultTenantDelegatedAuthenticationPolicy.class,
+            DefaultTenantUserInterfacePolicy.class,
+            TenantCasAuthenticationProtocolPolicy.class)) {
+            assertTrue(hints.reflection().getTypeHint(type).hasJavaSerialization(), type::getName);
+        }
     }
 }

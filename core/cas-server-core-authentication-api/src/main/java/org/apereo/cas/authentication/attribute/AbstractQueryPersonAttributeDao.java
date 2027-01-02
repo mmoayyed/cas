@@ -91,7 +91,7 @@ public abstract class AbstractQueryPersonAttributeDao<QB> extends AbstractDefaul
      * @param queryUserName The username passed in the query map, if no username attribute existed in the query Map null is provided.
      * @return The list of IPersons found by the query. The user attributes should be using the raw names from the data layer.
      */
-    protected abstract @Nullable List<PersonAttributes> getPeopleForQuery(@Nullable QB queryBuilder, String queryUserName);
+    protected abstract @Nullable List<PersonAttributes> getPeopleForQuery(@Nullable QB queryBuilder, @Nullable String queryUserName);
 
     /**
      * Append the attribute and its canonicalized value/s to the

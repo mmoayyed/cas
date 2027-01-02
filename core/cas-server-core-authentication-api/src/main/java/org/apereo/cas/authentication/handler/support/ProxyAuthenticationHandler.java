@@ -11,6 +11,7 @@ import org.apereo.cas.authentication.principal.Service;
 import org.apereo.cas.util.http.HttpClient;
 import lombok.extern.slf4j.Slf4j;
 import lombok.val;
+import org.jspecify.annotations.Nullable;
 
 /**
  * Class to validate the credential presented by communicating with the web
@@ -28,7 +29,7 @@ import lombok.val;
 public class ProxyAuthenticationHandler extends AbstractAuthenticationHandler {
     private final HttpClient httpClient;
 
-    public ProxyAuthenticationHandler(final String name,
+    public ProxyAuthenticationHandler(@Nullable final String name,
                                       final PrincipalFactory principalFactory,
                                       final Integer order, final HttpClient httpClient) {
         super(name, principalFactory, order);

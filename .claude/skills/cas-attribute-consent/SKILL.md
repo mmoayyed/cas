@@ -107,4 +107,9 @@ description: "Review and change attribute consent: ConsentDecision, the consent 
 - `JsonConsentRepository` watches the file it writes. `ConsentDecision` carries `@JsonTypeInfo`, but Jackson writes no
   `@class` for the elements of a collection written without its generic type, so its mapper reads records without one.
   Test a file store by reading the file back with a second repository, never only from the one that wrote it, and change
-  and write, or read again, under its lock: the watcher otherwise reads a file CAS is still writing.
+  and write, or read again, under its lock: the watcher otherwise reads a file CAS is still writing. On Linux the watcher
+  is told of a write as soon as the file is truncated (macOS polls, so the race rarely shows there), and a reload that
+  reads it empty drops every record; the JSON trusted-device store follows the same rule.
+- Turn a file store CAS writes on by its location alone (`BeanCondition.on(...)` without `exists()`): `exists()` asks for
+  an existing, non-empty file, so a store whose file is created with its first record silently falls back to memory.
+  Keep `exists()` for files CAS only reads.

@@ -11,6 +11,7 @@ import org.apereo.cas.ticket.TicketGrantingTicket;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.SuperBuilder;
+import org.jspecify.annotations.Nullable;
 
 /**
  * This is {@link AuditableContext}.
@@ -22,23 +23,23 @@ import lombok.SuperBuilder;
 @SuperBuilder
 public class AuditableContext {
 
-    private final Service service;
+    private final @Nullable Service service;
 
-    private final RegisteredService registeredService;
+    private final @Nullable RegisteredService registeredService;
 
-    private final Principal principal;
+    private final @Nullable Principal principal;
 
-    private final Authentication authentication;
+    private final @Nullable Authentication authentication;
 
-    private final ServiceTicket serviceTicket;
+    private final @Nullable ServiceTicket serviceTicket;
 
-    private final AuthenticationResult authenticationResult;
+    private final @Nullable AuthenticationResult authenticationResult;
 
-    private final TicketGrantingTicket ticketGrantingTicket;
+    private final @Nullable TicketGrantingTicket ticketGrantingTicket;
 
-    private final Object httpRequest;
+    private final @Nullable Object httpRequest;
 
-    private final Object httpResponse;
+    private final @Nullable Object httpResponse;
 
     @Builder.Default
     @Getter

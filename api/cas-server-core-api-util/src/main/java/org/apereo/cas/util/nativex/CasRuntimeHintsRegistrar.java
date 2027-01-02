@@ -9,6 +9,7 @@ import org.apache.commons.lang3.BooleanUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.jooq.lambda.Unchecked;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.aop.SpringProxy;
 import org.springframework.aop.framework.Advised;
 import org.springframework.aot.hint.ExecutableMode;
@@ -170,7 +171,7 @@ public interface CasRuntimeHintsRegistrar extends RuntimeHintsRegistrar {
      */
     @CanIgnoreReturnValue
     default CasRuntimeHintsRegistrar registerReflectionHintsForTypes(final RuntimeHints hints, final Collection entries) {
-        registerReflectionHints(hints, List.of(entries), new MemberCategory[0]);
+        registerReflectionHints(hints, entries, new MemberCategory[0]);
         return this;
     }
 
@@ -387,7 +388,7 @@ public interface CasRuntimeHintsRegistrar extends RuntimeHintsRegistrar {
      * @param typeName    the type name
      * @return true/false
      */
-    default boolean isTypePresent(final ClassLoader classLoader, final String typeName) {
+    default boolean isTypePresent(final @Nullable ClassLoader classLoader, final String typeName) {
         return ClassUtils.isPresent(typeName, classLoader);
     }
 
@@ -397,7 +398,7 @@ public interface CasRuntimeHintsRegistrar extends RuntimeHintsRegistrar {
      * @param classLoader the class loader
      * @return true/false
      */
-    default boolean isGroovyPresent(final ClassLoader classLoader) {
+    default boolean isGroovyPresent(final @Nullable ClassLoader classLoader) {
         return isTypePresent(classLoader, "groovy.lang.GroovyObject");
     }
 
