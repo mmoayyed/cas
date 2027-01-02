@@ -86,10 +86,8 @@ public class OAuth20TokenExchangeGrantTypeTokenRequestValidator<T extends OAuth2
             verifyRefreshTokenSubject(registeredService, subjectRegisteredService);
         }
         verifySubjectClient(registeredService, subjectRegisteredService);
-        val outsideIssuer = findOutsideIssuer(subjectTokenType, subjectToken);
-        if (outsideIssuer.isPresent()) {
-            verifyOutsideSubject(request, registeredService, outsideIssuer.get(), requestedType);
-        }
+        findOutsideIssuer(subjectTokenType, subjectToken)
+            .ifPresent(issuer -> verifyOutsideSubject(request, registeredService, issuer, requestedType));
 
         val actorToken = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.ACTOR_TOKEN);
         val actorTokenType = requestParameterResolver.resolveRequestParameter(request, OAuth20Constants.ACTOR_TOKEN_TYPE).map(OAuth20TokenExchangeTypes::from);

@@ -48,13 +48,11 @@ public class DelegatedSaml2ClientTerminateSessionAction extends BaseCasWebflowAc
             val context = new JEEContext(request, response);
 
             val currentProfile = findCurrentProfile(context);
-            val clientResult = findCurrentClient(currentProfile, context);
-            if (clientResult.isPresent()) {
-                val client = clientResult.get();
+            findCurrentClient(currentProfile, context).ifPresent(client -> {
                 DelegationWebflowUtils.putDelegatedAuthenticationClientName(requestContext, client.getName());
                 LOGGER.debug("Starting logout SAML2 relay state attribute for delegated authentication client [{}]", client);
                 sessionStore.set(context, SAML2StateGenerator.SAML_RELAY_STATE_ATTRIBUTE, client.getName());
-            }
+            });
         }
         return null;
     }

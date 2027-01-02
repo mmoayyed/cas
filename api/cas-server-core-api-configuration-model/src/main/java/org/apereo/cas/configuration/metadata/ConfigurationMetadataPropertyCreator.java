@@ -126,12 +126,11 @@ public class ConfigurationMetadataPropertyCreator {
         if (fieldDecl.getJavadoc().isPresent()) {
             var description = StringUtils.EMPTY;
             if (indexedName.endsWith(".location")) {
-                val groupProperty = properties.stream()
+                description = properties.stream()
                     .filter(p -> Strings.CI.equals(p.getName(), indexedGroup))
-                    .findFirst();
-                if (groupProperty.isPresent()) {
-                    description = groupProperty.get().getDescription() + '\n';
-                }
+                    .findFirst()
+                    .map(p -> p.getDescription() + '\n')
+                    .orElse(StringUtils.EMPTY);
             }
             description += fieldDecl.getJavadoc().get().getDescription().toText();
 
@@ -161,14 +160,12 @@ public class ConfigurationMetadataPropertyCreator {
         } else {
             prop.setType(elementTypeStr);
             var parent = fieldDecl.getParentNode().orElseThrow();
-
-            var enumDecl = parent.findFirst(EnumDeclaration.class, em -> em.getNameAsString().contains(elementTypeStr));
-            if (enumDecl.isPresent()) {
-                val em = enumDecl.get();
-                val builder = collectJavadocsEnumFields(prop, em);
-                prop.setDescription(builder.toString());
-                em.getFullyQualifiedName().ifPresent(prop::setType);
-            }
+            parent.findFirst(EnumDeclaration.class, em -> em.getNameAsString().contains(elementTypeStr))
+                .ifPresent(em -> {
+                    val builder = collectJavadocsEnumFields(prop, em);
+                    prop.setDescription(builder.toString());
+                    em.getFullyQualifiedName().ifPresent(prop::setType);
+                });
         }
 
         val initializer = variable.getInitializer();

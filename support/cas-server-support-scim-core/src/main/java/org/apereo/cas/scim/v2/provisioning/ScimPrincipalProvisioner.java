@@ -122,10 +122,7 @@ public class ScimPrincipalProvisioner extends BaseScimService<ScimProvisioningPr
         LOGGER.trace("Creating user resource [{}]", user);
         val scimRequestBuilder = getScimRequestBuilder(registeredService);
         val createdResult = createUser(scimRequestBuilder, user);
-        if (createdResult.isPresent()) {
-            val createdUser = createdResult.get();
-            createOrUpdateGroups(scimRequestBuilder, mapper.forGroups(principal, createdUser));
-        }
+        createdResult.ifPresent(createdUser -> createOrUpdateGroups(scimRequestBuilder, mapper.forGroups(principal, createdUser)));
         return createdResult.isPresent();
     }
 

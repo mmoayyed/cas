@@ -40,13 +40,10 @@ public abstract class BaseYubiKeyAccountRegistry implements YubiKeyAccountRegist
     @Override
     public boolean isYubiKeyRegisteredFor(final String uid, final String yubikeyPublicId) {
         try {
-            val account = getAccount(uid);
-            if (account.isPresent()) {
-                val yubiKeyAccount = account.get();
-                return yubiKeyAccount.getDevices()
-                    .stream()
-                    .anyMatch(device -> device.getPublicId().equals(yubikeyPublicId));
-            }
+            return getAccount(uid)
+                .stream()
+                .flatMap(account -> account.getDevices().stream())
+                .anyMatch(device -> device.getPublicId().equals(yubikeyPublicId));
         } catch (final Exception e) {
             LOGGER.debug(e.getMessage(), e);
         }

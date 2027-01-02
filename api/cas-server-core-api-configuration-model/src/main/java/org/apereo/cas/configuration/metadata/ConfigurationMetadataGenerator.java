@@ -584,10 +584,9 @@ public class ConfigurationMetadataGenerator {
                 val matcher = NESTED_TYPE_PATTERN2.matcher(property.getType());
                 indexBrackets = matcher.matches();
                 typeName = matcher.group(2);
-                val result = ConfigurationMetadataClassSourceLocator.findClassBySimpleNameInPackage(typeName, "org.apereo.cas");
-                if (result.isPresent()) {
-                    typeName = result.get().getName();
-                }
+                typeName = ConfigurationMetadataClassSourceLocator.findClassBySimpleNameInPackage(typeName, "org.apereo.cas")
+                    .map(Class::getName)
+                    .orElse(typeName);
             }
 
             if (!typeName.isEmpty()) {

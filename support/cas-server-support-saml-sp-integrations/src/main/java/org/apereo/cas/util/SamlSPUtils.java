@@ -124,13 +124,9 @@ public class SamlSPUtils {
                 .map(it -> StreamSupport.stream(Spliterators.spliteratorUnknownSize(it, Spliterator.ORDERED), false)
                     .filter(e -> e.getSPSSODescriptor(SAMLConstants.SAML20P_NS) != null)
                     .findFirst())
-                .forEach(descriptor -> {
-                    if (descriptor.isPresent()) {
-                        entityIDList.add(descriptor.get().getEntityID());
-                    } else {
-                        LOGGER.warn("Skipped registration of [{}] since no entity id could be found", sp.getName());
-                    }
-                });
+                .forEach(result -> result.ifPresentOrElse(
+                    descriptor -> entityIDList.add(descriptor.getEntityID()),
+                    () -> LOGGER.warn("Skipped registration of [{}] since no entity id could be found", sp.getName())));
         }
         return entityIDList;
     }

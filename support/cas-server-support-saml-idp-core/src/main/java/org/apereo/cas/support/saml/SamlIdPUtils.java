@@ -55,11 +55,9 @@ public class SamlIdPUtils {
      * @return the saml id p metadata owner
      */
     public static String getSamlIdPMetadataOwner(final Optional<SamlRegisteredService> result) {
-        if (result.isPresent()) {
-            val registeredService = result.get();
-            return registeredService.getName() + '-' + registeredService.getId();
-        }
-        return "CAS";
+        return result
+            .map(registeredService -> registeredService.getName() + '-' + registeredService.getId())
+            .orElse("CAS");
     }
 
 

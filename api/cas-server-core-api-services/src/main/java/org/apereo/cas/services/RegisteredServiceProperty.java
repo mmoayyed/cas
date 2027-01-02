@@ -650,16 +650,15 @@ public interface RegisteredServiceProperty extends Serializable {
         @JsonIgnore
         public @Nullable RegisteredServiceProperty getPropertyValue(@Nullable final RegisteredService service) {
             if (isAssignedTo(service)) {
-                val property = service.getProperties()
+                return service.getProperties()
                     .entrySet()
                     .stream()
                     .filter(entry -> Strings.CI.equals(entry.getKey(), getPropertyName())
                         && StringUtils.isNotBlank(entry.getValue().value()))
                     .distinct()
-                    .findFirst();
-                if (property.isPresent()) {
-                    return property.get().getValue();
-                }
+                    .findFirst()
+                    .map(Map.Entry::getValue)
+                    .orElse(null);
             }
             return null;
         }

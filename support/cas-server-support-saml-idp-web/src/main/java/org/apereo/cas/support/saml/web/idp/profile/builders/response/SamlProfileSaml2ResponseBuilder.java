@@ -88,9 +88,7 @@ public class SamlProfileSaml2ResponseBuilder extends BaseSamlProfileSamlResponse
             storeAttributeQueryTicketInRegistry(assertion, context);
         }
 
-        val finalAssertion = encryptAssertion(assertion, context);
-        if (finalAssertion.isPresent()) {
-            val result = finalAssertion.get();
+        encryptAssertion(assertion, context).ifPresent(result -> {
             if (result instanceof final EncryptedAssertion encrypted) {
                 LOGGER.trace("Built assertion is encrypted, so the response will add it to the encrypted assertions collection");
                 samlResponse.getEncryptedAssertions().add(encrypted);
@@ -98,7 +96,7 @@ public class SamlProfileSaml2ResponseBuilder extends BaseSamlProfileSamlResponse
                 LOGGER.trace("Built assertion is not encrypted, so the response will add it to the assertions collection");
                 samlResponse.getAssertions().add(nonEncryptedAssertion);
             }
-        }
+        });
 
         samlResponse.setStatus(status);
 

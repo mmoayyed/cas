@@ -33,10 +33,8 @@ public class SamlIdPConsentableAttributeBuilder implements ConsentableAttributeB
             }
             return false;
         });
-        if (result.isPresent()) {
-            val samlAttr = (SamlIdPAttributeDefinition) result.get();
-            attribute.setFriendlyName(samlAttr.getFriendlyName());
-        }
+        result.map(SamlIdPAttributeDefinition.class::cast)
+            .ifPresent(samlAttr -> attribute.setFriendlyName(samlAttr.getFriendlyName()));
         val attributeValues = ObjectUtils.getIfNull(attribute.getValues(), new ArrayList<>());
         attributeValues.replaceAll(attrValue -> switch (attrValue) {
             case final XSString value -> value.getValue();

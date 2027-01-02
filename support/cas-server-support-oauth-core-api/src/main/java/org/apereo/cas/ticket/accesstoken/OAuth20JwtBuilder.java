@@ -52,9 +52,9 @@ public class OAuth20JwtBuilder extends JwtBuilder {
         if (jwtClaims.hasClaim(OAuth20Constants.SCOPE) && jwtClaims.isClaimValueStringList(OAuth20Constants.SCOPE)) {
             jwtClaims.setClaim(OAuth20Constants.SCOPE, String.join(" ", jwtClaims.getStringListClaimValue(OAuth20Constants.SCOPE)));
         }
-        if (payload.getRegisteredService().isPresent()) {
-            jwtClaims.setClaim(OAuth20Constants.CLIENT_ID, ((OAuthRegisteredService) payload.getRegisteredService().get()).getClientId());
-        }
+        payload.getRegisteredService()
+            .map(OAuthRegisteredService.class::cast)
+            .ifPresent(service -> jwtClaims.setClaim(OAuth20Constants.CLIENT_ID, service.getClientId()));
         return JWTClaimsSet.parse(jwtClaims.getClaimsMap());
     }
 

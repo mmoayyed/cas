@@ -109,11 +109,9 @@ public abstract class AbstractAttributeDefinitionStore implements AttributeDefin
 
     @Override
     public <T extends AttributeDefinition> Optional<T> locateAttributeDefinition(final String key, final Class<T> clazz) {
-        val attributeDefinition = locateAttributeDefinition(key);
-        if (attributeDefinition.isPresent() && clazz.isAssignableFrom(attributeDefinition.get().getClass())) {
-            return attributeDefinition.map(clazz::cast);
-        }
-        return Optional.empty();
+        return locateAttributeDefinition(key)
+            .filter(clazz::isInstance)
+            .map(clazz::cast);
     }
 
     @Override
@@ -161,9 +159,7 @@ public abstract class AbstractAttributeDefinitionStore implements AttributeDefin
                 .attributes(availableAttributes)
                 .scope(this.scope)
                 .build();
-            val result = resolveAttributeValues(entry, attributeDefinitionResolutionContext);
-            if (result.isPresent()) {
-                val resolvedValues = result.get().getValue();
+            resolveAttributeValues(entry, attributeDefinitionResolutionContext).map(Pair::getValue).ifPresent(resolvedValues -> {
                 if (resolvedValues.isEmpty()) {
                     LOGGER.debug("Unable to produce or determine attributes values for attribute definition [{}]", definition);
                 } else {
@@ -176,7 +172,7 @@ public abstract class AbstractAttributeDefinitionStore implements AttributeDefin
                         finalAttributes.put(key, resolvedValues);
                     });
                 }
-            }
+            });
         }, () -> {
             if (availableAttributes.containsKey(entry)) {
                 LOGGER.trace("Using already-resolved attribute name/value, as no attribute definition was found for [{}]", entry);

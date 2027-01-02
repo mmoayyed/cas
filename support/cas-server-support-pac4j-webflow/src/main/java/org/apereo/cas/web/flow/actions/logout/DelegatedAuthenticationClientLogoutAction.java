@@ -65,12 +65,10 @@ public class DelegatedAuthenticationClientLogoutAction extends BaseCasWebflowAct
         val context = new JEEContext(request, response);
 
         val currentProfile = findCurrentProfile(context);
-        val clientResult = findCurrentClient(currentProfile, context);
-        if (clientResult.isPresent()) {
-            val client = clientResult.get();
+        findCurrentClient(currentProfile, context).ifPresent(client -> {
             LOGGER.debug("Handling logout for delegated authentication client [{}]", client);
             DelegationWebflowUtils.putDelegatedAuthenticationClientName(requestContext, client.getName());
-        }
+        });
         return super.doPreExecute(requestContext);
     }
 

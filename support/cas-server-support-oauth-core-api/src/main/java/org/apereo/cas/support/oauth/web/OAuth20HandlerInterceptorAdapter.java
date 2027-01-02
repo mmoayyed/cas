@@ -136,19 +136,12 @@ public class OAuth20HandlerInterceptorAdapter implements AsyncHandlerInterceptor
         val extractor = extractAccessTokenGrantRequest(request);
         if (accessTokenRequest) {
             request.setAttribute(OAuth20Constants.REQUEST_ATTRIBUTE_ACCESS_TOKEN_REQUEST, Boolean.TRUE);
-            if (extractor.isPresent()) {
-                val ext = extractor.get();
-                return ext.getResponseType() != OAuth20ResponseTypes.DEVICE_CODE
-                    && (ext.getGrantType() != OAuth20GrantTypes.JWT_BEARER || ext.requestMustBeAuthenticated());
-            }
-            return true;
+            return extractor
+                .map(ext -> ext.getResponseType() != OAuth20ResponseTypes.DEVICE_CODE
+                    && (ext.getGrantType() != OAuth20GrantTypes.JWT_BEARER || ext.requestMustBeAuthenticated()))
+                .orElse(Boolean.TRUE);
         }
-
-        if (extractor.isPresent()) {
-            val ext = extractor.get();
-            return ext.requestMustBeAuthenticated();
-        }
-        return false;
+        return extractor.map(AccessTokenGrantRequestExtractor::requestMustBeAuthenticated).orElse(Boolean.FALSE);
     }
 
     protected boolean isAuthorizationRequest(final HttpServletRequest request,

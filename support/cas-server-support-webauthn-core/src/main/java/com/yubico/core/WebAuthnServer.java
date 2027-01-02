@@ -587,13 +587,10 @@ public class WebAuthnServer {
             result
                 .getAttestationTrustPath()
                 .flatMap(x5c -> x5c.stream().findFirst())
-                .flatMap(cert -> {
-                    if (relyingParty.getAttestationTrustSource().isPresent() &&
-                        relyingParty.getAttestationTrustSource().get() instanceof final AttestationMetadataSource source) {
-                        return source.findMetadata(cert);
-                    }
-                    return Optional.empty();
-                }));
+                .flatMap(cert -> relyingParty.getAttestationTrustSource()
+                    .filter(AttestationMetadataSource.class::isInstance)
+                    .map(AttestationMetadataSource.class::cast)
+                    .flatMap(source -> source.findMetadata(cert))));
     }
 
     private CredentialRegistration addRegistration(
